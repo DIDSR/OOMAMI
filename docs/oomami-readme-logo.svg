@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 400" font-family="'Helvetica Neue', Arial, sans-serif">
+  <!-- Mark -->
+  <g transform="translate(140,40)">
+    <circle cx="120" cy="120" r="96" fill="none" stroke="#0f1b3d" stroke-width="18"/>
+    <circle cx="120" cy="120" r="48" fill="none" stroke="#0f1b3d" stroke-width="18"/>
+    <path d="M 8 190
+             C 70 150, 70 150, 120 120
+             C 170 90, 210 70, 232 46"
+          fill="none" stroke="#2fb8c6" stroke-width="18" stroke-linecap="round"/>
+    <circle cx="120" cy="120" r="15" fill="#2fb8c6"/>
+    <circle cx="120" cy="120" r="6" fill="#ffffff"/>
+  </g>
+
+  <!-- Wordmark -->
+  <text x="260" y="350" text-anchor="middle" font-size="76" font-weight="700"
+        letter-spacing="6" fill="#0f1b3d">OOMAMI</text>
+</svg>

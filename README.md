@@ -78,20 +78,6 @@ A leaf - E leaf: +3.082 months
 
 ## Status
 
-<<<<<<< HEAD
 Research prototype. The `oomami` package in `src/` supports acyclic schemas of
 survival segments, biomarker measurements, and binary treatment rules, including
-multiple decisions and leaf-to-leaf RMST comparisons. The earlier notebook port
-is retained in `src-adaptmark/`.
-
-Install with `python -m pip install -e .`. See the
-[schema guide](docs/schema.md) for the model interfaces, time conventions,
-notebook adapter, and RMST comparison definitions. Run
-`python tests/simple_adaptive_therapy.py` for the simplest example: one assay,
-one binary switching rule, and adaptive-versus-treat-all RMST comparisons using
-synthetic Weibull curves. The larger five-leaf example and regression tests are
-in `tests/test_schema.py`. Evolving biological states and POMDP methods remain
-future work.
-=======
-Research prototype. 
->>>>>>> 6e0e65cbb52402843de6bb0e952ec789432bf0ee
+multiple decisions and leaf-to-leaf RMST comparisons.

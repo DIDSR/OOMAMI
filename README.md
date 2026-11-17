@@ -6,7 +6,7 @@
 
 **Outcome-Oriented Modeling of Adaptive, Marker-Informed therapy**
 
-OOMAMI is a Python toolkit for simulating and evaluating complex biomarker-driven adaptive cancer treatment strategies. It helps answer a practical question: given an imperfect biomarker and a therapy that adapts to it, what is the *pragmatic* effect on patient outcomes?
+OOMAMI is a Python toolkit for simulating and evaluating complex biomarker-driven adaptive cancer treatment strategies.
 
 ## Overview
 
@@ -16,7 +16,7 @@ OOMAMI models adaptive therapy as three interacting components:
 - **MeasurementNode**: Models observable markers generated from the latent tumor state, including measurement noise and bias.
 - **TreatmentNode**: Models treatment rules that map observed biomarkers to treatment decisions.
 
-By separating these pieces, OOMAMI lets you explore how biomarker quality and decision rules influence outcomes across a range of biological assumptions and clinical scenarios.
+By separating these components, OOMAMI models how biomarker quality and decision rules influence outcomes across a range of biological assumptions and clinical scenarios.
 
 ## Example: one biomarker, two treatments
 
@@ -78,6 +78,7 @@ A leaf - E leaf: +3.082 months
 
 ## Status
 
+<<<<<<< HEAD
 Research prototype. The `oomami` package in `src/` supports acyclic schemas of
 survival segments, biomarker measurements, and binary treatment rules, including
 multiple decisions and leaf-to-leaf RMST comparisons. The earlier notebook port
@@ -91,3 +92,6 @@ one binary switching rule, and adaptive-versus-treat-all RMST comparisons using
 synthetic Weibull curves. The larger five-leaf example and regression tests are
 in `tests/test_schema.py`. Evolving biological states and POMDP methods remain
 future work.
+=======
+Research prototype. 
+>>>>>>> 6e0e65cbb52402843de6bb0e952ec789432bf0ee

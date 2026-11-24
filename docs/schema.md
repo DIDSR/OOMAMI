@@ -3,7 +3,7 @@
 The new package lives in `src/oomami`. The earlier notebook port remains in
 `src-adaptmark/adaptmark`. Start with `python tests/simple_adaptive_therapy.py`
 for a short, standalone example assembling one assay, one binary rule, and two
-treatment leaves, then comparing adaptive RMST with treat-all A and E.
+treatment outcomes, then comparing adaptive RMST with treat-all A and E.
 The three model interfaces follow the supplied design:
 
 | Interface | First implementations | Responsibility |
@@ -14,17 +14,69 @@ The three model interfaces follow the supplied design:
 
 Models describe behavior. Nodes connect those models into a schema:
 
-- `StateNode(name, model, next=None)` is a survival segment. Without `next`, it is an outcome leaf.
-- `MeasurementNode(name, model, next)` records a reading under `name` and continues.
-- `TreatmentNode(name, model, branches)` chooses one outgoing branch.
+- `StateNode(model, next=None, name=None)` is a survival segment. Without `next`, it is a treatment outcome node.
+- `MeasurementNode(model, next, name=None)` records a reading and continues.
+- `TreatmentNode(model, branches, name=None)` chooses one outgoing branch.
 - `TreatmentSchema(root, name=...)` validates the connected graph.
 
 Consecutive measurement nodes permit multiple biomarkers before one decision.
 Any branch can continue through more state, measurement, and treatment nodes.
 The same node object can be shared by several branches, permitting an acyclic
-graph as well as a tree. Node names are globally unique. Validation rejects
+graph as well as a tree. Node names are unique within a schema. Validation rejects
 cycles, missing branches, rules that reference an unread measurement, and
 overlapping or missing state intervals.
+
+## Optional node names
+
+Constructors take the model first and accept an optional, keyword-only `name=`.
+If omitted, each schema assigns readable names: `state_1`, `state_2`,
+`measurement_1`, `treatment_1`, etc. It reserves every explicit name before
+assigning defaults, including explicit names on nodes visited later. Duplicate
+explicit names are rejected. The same shared node receives one name.
+
+```python
+from oomami import StateNode, TreatmentSchema, WeibullSurvival
+
+outcome = StateNode(WeibullSurvival(0.7, 20))
+schema = TreatmentSchema(outcome)
+print(schema.name_of(outcome))  # state_1
+named_outcome = StateNode(WeibullSurvival(0.7, 20), name="Treatment A")
+```
+
+Schemas own named copies and do not mutate input nodes: `outcome.name` above stays
+`None`, while `schema.root.name` is `state_1`. This permits independent naming
+when reusing definitions in different schemas. Use `schema.name_of(node)` for
+result lookups with an original node, or inspect `schema.nodes`/`schema.outcomes`.
+Generated names depend on graph traversal order, so use explicit names when
+you need an identifier to remain stable across changes to the graph.
+
+`BinarySwitchRule()` uses the most recent measurement on each route, so a
+simple schema does not need explicit names or string references. To reuse an
+earlier reading, name that measurement and pass its name to the rule.
+
+Marker and stratum names are optional as well. `BinaryBiomarker(0.8, 0.6)`
+takes sensitivity and specificity first and uses `marker_1`, matching
+`Population.binary(0.5)`. To select a different latent marker, pass the same
+`marker="HER2"` to the assay and `Population.binary`. Multiple assays may
+measure the same latent marker; their measurement nodes still have distinct
+names. The marker key identifies the underlying status column, so reusing that
+key intentionally means measuring the same biological variable.
+
+`Stratum(weight, biomarkers, name=None)` accepts an optional keyword-only name.
+`Population` assigns `stratum_1`, `stratum_2`, etc., reserving explicit names
+first. A bool can replace a marker mapping for the default single marker:
+
+```python
+from oomami import BinaryBiomarker, Population, Stratum
+
+assay_model = BinaryBiomarker(sensitivity=0.8, specificity=0.6)
+population = Population((Stratum(0.4, True), Stratum(0.6, False)))
+print([stratum.name for stratum in population.strata])  # stratum_1, stratum_2
+```
+
+Population naming keeps input definitions unchanged. Use
+`population.name_of(stratum)` to obtain an input stratum's assigned name, for
+example when constructing a `StratifiedSurvival` mapping for that population.
 
 ## A single binary decision
 
@@ -52,51 +104,46 @@ e = StratifiedSurvival({
     "negative": WeibullSurvival.from_median(18, shape=0.7),
 })
 population = Population.binary(prevalence=0.5, marker="response")
-adaptive_schema = binary_schema(a, e, BinaryBiomarker("response", 0.8, 0.6))
+adaptive_schema = binary_schema(a, e, BinaryBiomarker(0.8, 0.6, marker="response"))
 adaptive = evaluate(adaptive_schema, population, tau=48)
 
 # Descriptive difference between observed test-positive and test-negative paths.
-leaf_delta = adaptive.compare_leaves("A", "E")
-print(leaf_delta.delta_rmst)  # A minus E
+outcome_delta = adaptive.compare_outcomes("A", "E")
+print(outcome_delta.delta_rmst)  # A minus E
 
 # Policy effect: both policies are evaluated on the same entire population.
-all_a = evaluate(TreatmentSchema(StateNode("A", a), name="all-A"), population, 48)
+all_a = evaluate(TreatmentSchema(StateNode(a, name="A"), name="all-A"), population, 48)
 policy_delta = compare_strategies(adaptive, all_a)
 print(policy_delta.delta_rmst)  # adaptive minus all-A
 ```
 
-These illustrative subgroup medians are modeling inputs. To preserve the actual
-notebook analysis, use the adapter below: its negative curves are residuals,
-which are generally not Weibull distributions.
+These illustrative subgroup medians are modeling inputs. Each treatment can
+use any `StateModel`, and each schema can contain its own measurements, rules,
+and state segments.
 
-## Reuse the presentation's fixed curves
+## Change the target population
 
-After running the notebook's model-building cells:
+Construct a new population to evaluate the same schema under different marker
+prevalences. The supplied survival models remain fixed:
 
 ```python
-from oomami import PresentationModel, compare_strategies, evaluate
-
-model = PresentationModel.from_scenario(baseline_scenario)
-population = model.population(prevalence=0.7)
-adaptive = evaluate(model.adaptive(sensitivity=0.8, specificity=0.6), population, 48)
-all_a = evaluate(model.uniform("A"), population, 48)
-all_e = evaluate(model.uniform("E"), population, 48)
-delta_a = compare_strategies(adaptive, all_a).delta_rmst
-delta_e = compare_strategies(adaptive, all_e).delta_rmst
-delta_best_uniform = adaptive.rmst - max(all_a.rmst, all_e.rmst)
+for prevalence in (0.2, 0.5, 0.8):
+    population = Population.binary(prevalence, marker="response")
+    adaptive = evaluate(adaptive_schema, population, tau=48)
+    all_a = evaluate(TreatmentSchema(StateNode(a, name="A"), name="all-A"), population, 48)
+    delta = compare_strategies(adaptive, all_a).delta_rmst
+    print(f"Prevalence {prevalence:.0%}: adaptive - all-A = {delta:+.3f}")
 ```
 
-`from_scenario` copies and validates the four subgroup curves. It retains the
-decomposition prevalence separately from target-population weights. Calling
-`model.population(...)` changes those weights without fitting, decomposing,
-or modifying any curves. The adapter uses piecewise-linear interpolation and
-the same trapezoidal integration convention as the notebook.
+For multiple markers, use `Population` with explicit joint `Stratum` weights.
+Therapy names, biomarker names, treatment rules, and graph structure are supplied
+by the caller; the analysis does not require a notebook or a scenario dictionary.
 
-To derive a new residual directly from two Weibull assumptions, use
+`TabulatedSurvival(times, values)` accepts supplied survival curves using
+piecewise-linear interpolation. To derive a residual from a mixture model, use
 `TabulatedSurvival.from_mixture(aggregate, positive, prevalence, times)`.
 Invalid residual survival is rejected rather than clipped into a different
-model. `TabulatedSurvival` represents smooth or residual curves by linear
-interpolation; it is not a Kaplan-Meier estimator.
+model. `TabulatedSurvival` is not a Kaplan-Meier estimator.
 
 ## Assemble the illustrated tree
 
@@ -104,17 +151,17 @@ interpolation; it is not a Kaplan-Meier estimator.
 
 ```text
 assay0 -> assay1 -> rule1 (both positive?)
-                     + -> leaf1                 [0, infinity)
+                     + -> outcome1                 [0, infinity)
                      - -> initial               [0, 6]
                           -> assay2 -> rule2
                                + -> middle3     [6, 12]
                                     -> assay3 -> rule3
-                                         + -> leaf3+ [12, infinity)
-                                         - -> leaf3- [12, infinity)
+                                         + -> outcome3+ [12, infinity)
+                                         - -> outcome3- [12, infinity)
                                - -> middle4     [6, 12]
                                     -> assay4 -> rule4
-                                         + -> leaf4+ [12, infinity)
-                                         - -> leaf4- [12, infinity)
+                                         + -> outcome4+ [12, infinity)
+                                         - -> outcome4- [12, infinity)
 ```
 
 For example, a later segment and measurement can be attached as follows:
@@ -125,12 +172,12 @@ from oomami import (
     TreatmentNode, TreatmentSchema, WeibullSurvival, evaluate,
 )
 
-later_rule = TreatmentNode("later-rule", BinarySwitchRule("later-assay"), {
-    "positive": StateNode("later-A", WeibullSurvival(0.7, 30, start=6)),
-    "negative": StateNode("later-E", WeibullSurvival(0.7, 15, start=6)),
-})
-later_assay = MeasurementNode("later-assay", BinaryBiomarker("response", 0.9, 0.8), later_rule)
-initial = StateNode("initial", WeibullSurvival(0.7, 20, stop=6), later_assay)
+later_rule = TreatmentNode(BinarySwitchRule("later-assay"), {
+    "positive": StateNode(WeibullSurvival(0.7, 30, start=6), name="later-A"),
+    "negative": StateNode(WeibullSurvival(0.7, 15, start=6), name="later-E"),
+}, name="later-rule")
+later_assay = MeasurementNode(BinaryBiomarker(0.9, 0.8, marker="response"), later_rule, name="later-assay")
+initial = StateNode(WeibullSurvival(0.7, 20, stop=6), later_assay, name="initial")
 later_population = Population.binary(0.5, marker="response")
 sequential = evaluate(TreatmentSchema(initial), later_population, tau=48)
 ```
@@ -146,19 +193,38 @@ Run the example and tests without an installation:
 python tests/test_schema.py
 ```
 
-It prints all five leaf summaries and ten pairwise delta-RMST values, then
+It prints all five outcome summaries and ten pairwise delta-RMST values, then
 runs the new test suite. For tests only:
 
 ```console
 python -m unittest discover -s tests -p test_schema.py -v
 ```
 
+## Plot a schema
+
+To visualize any assembled schema using Matplotlib:
+
+```python
+from oomami import plot
+import matplotlib.pyplot as plt
+
+ax = plot(adaptive_schema)
+plt.show()
+```
+
+The diagram uses rectangles for state segments, diamonds for measurements,
+and circles for treatment rules, with branch labels on the arrows. It supports
+both trees and shared subtrees. `plot` returns an `Axes`, accepts `ax=` and
+`figsize=`, and can omit interval/marker details with `details=False`.
+It does not show or save figures automatically. Save a diagram using
+`ax.figure.savefig("schema.svg", bbox_inches="tight")`.
+
 ## Time and survival conventions
 
 All start, stop, and tau values are absolute times since study entry in one
 consistent unit. Measurements and decisions are instantaneous. State intervals
 must start at zero and join without gaps on each path. Intermediate states
-need finite stops; terminal states must start by tau and cover tau. Unsupported
+need finite stops; outcome nodes must start by tau and cover tau. Unsupported
 extrapolation is rejected.
 
 A Weibull segment uses
@@ -171,8 +237,8 @@ The default `origin=0` preserves the time-since-entry clock. Set `origin=start`
 to use time since entering that treatment. Path survival multiplies the
 conditional segment survivals; path RMST adds segment areas weighted by the
 probability of surviving to each segment. A new segment never restores patients
-who experienced the event earlier. For the notebook, all segments start at zero
-and there is only one decision.
+who experienced the event earlier. A single-decision schema has outcome nodes
+starting at zero; later decisions follow finite intermediate segments.
 
 Sequential treatment effects require supplied transition assumptions. Baseline
 Weibull fits alone do not identify survival after switching. This first version
@@ -197,41 +263,45 @@ sample cohorts. Enumeration can grow exponentially with the number of assays.
 
 Each result exposes:
 
+`schema.outcomes` contains the outcome nodes. `result.outcomes` maps their names
+to `OutcomeResult` summaries of the corresponding treatment outcomes.
+
 | Quantity | Meaning |
 | --- | --- |
 | `result.rmst` | Whole-strategy RMST from zero through tau |
 | `result.survival(times)` | Whole-strategy survival through tau |
-| `leaf.route_probability` | Baseline probability of potential routing to the leaf, ignoring death |
-| `leaf.reach_probability` | Probability of reaching the leaf alive at its start |
-| `leaf.path_rmst` | Baseline-to-tau RMST conditional on potential routing to this leaf |
-| `leaf.remaining_rmst` | Start-to-tau RMST among patients reaching the leaf alive |
-| `leaf.rmst_contribution` | Routing-weighted baseline path area; contributions sum to strategy RMST |
+| `outcome.route_probability` | Baseline probability of potential routing to the outcome, ignoring death |
+| `outcome.reach_probability` | Probability of reaching the outcome alive at its start |
+| `outcome.path_rmst` | Baseline-to-tau RMST conditional on potential routing to this outcome |
+| `outcome.remaining_rmst` | Start-to-tau RMST among patients reaching the outcome alive |
+| `outcome.rmst_contribution` | Routing-weighted baseline path area; contributions sum to strategy RMST |
 
 Potential routing assigns hypothetical future readings even to patients who
 would experience the event before a later assay. It is a model-based
 decomposition, not the observed patient grouping at that future time.
 At a baseline decision, route and reach probabilities coincide and the two
 conditional RMSTs coincide. At later decisions, survival changes the stratum
-composition among those who reach a leaf. `remaining_rmst` uses those survivor
-weights. Different leaf starts imply different remaining-time intervals.
+composition among those who reach an outcome. `remaining_rmst` uses those survivor
+weights. Different outcome starts imply different remaining-time intervals.
 
-`result.compare_leaves(left, right)` returns `path_rmst(left)-path_rmst(right)`.
+`result.compare_outcomes(left, right)` returns `path_rmst(left)-path_rmst(right)`.
 Pass `metric="remaining_rmst"` for the remaining-time comparison.
 `result.pairwise()` evaluates all pairs with defined conditional RMSTs.
-Zero-probability leaves remain visible with zero contribution and NaN
-conditional outcomes; explicit comparisons involving undefined values raise an
-error. `result.survival(times, leaf="name")` returns the baseline potential-path
-curve conditional on that leaf.
+Zero-probability outcomes remain visible with zero contribution and NaN
+conditional RMSTs; explicit comparisons involving undefined values raise an
+error. `result.survival(times, outcome="name")` returns the baseline potential-path
+curve conditional on that outcome.
 
-Leaf comparisons describe selected populations and do not isolate treatment
-effects. For the notebook's adaptive-versus-uniform delta RMST, use
-`compare_strategies` on the same `Population` and tau. That function checks both
-before subtracting overall RMSTs.
+Outcome comparisons describe selected populations and do not isolate treatment
+effects. To compare complete treatment strategies, use `compare_strategies` on
+the same `Population` and tau. That function checks both before subtracting
+overall RMSTs.
 
 ## Extending the three components
 
 For correlated true markers, enumerate their joint configurations with
-`Population((Stratum(name, weight, biomarkers), ...))`. Survival models can
+`Population((Stratum(weight, biomarkers), ...))`. Optional names use
+`Stratum(weight, biomarkers, name="subgroup")`. Survival models can
 differ by joint stratum using `StratifiedSurvival`. Changing population weights
 does not alter those models.
 

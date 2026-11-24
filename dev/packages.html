@@ -1,0 +1,38 @@
+<html>
+  <body>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+      <div class="mermaid">
+    
+        classDiagram
+          class oomami {
+          }
+          class analysis {
+          }
+          class biomarker {
+          }
+          class plotting {
+          }
+          class schema {
+          }
+          class state {
+          }
+          class treatment {
+          }
+          oomami --> analysis
+          oomami --> biomarker
+          oomami --> plotting
+          oomami --> schema
+          oomami --> state
+          oomami --> treatment
+          analysis --> biomarker
+          analysis --> schema
+          analysis --> state
+          plotting --> schema
+          plotting --> treatment
+          schema --> biomarker
+          schema --> state
+          schema --> treatment
+  
+       </div>
+  </body>
+</html>

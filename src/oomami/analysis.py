@@ -32,21 +32,21 @@ class RMSTComparison:
 
 
 @dataclass(frozen=True)
-class LeafResult:
-    """Outcome summary for one terminal state.
+class OutcomeResult:
+    """Analysis summary for one treatment outcome node.
 
     ``route_probability`` is the baseline mass of potential assay histories
     ending here, ignoring death. ``reach_probability`` includes survival to
-    this leaf's start. Neither is a treatment randomization probability.
+    this outcome's start. Neither is a treatment randomization probability.
 
     ``path_rmst`` integrates the full baseline-to-tau trajectory conditional
     on potential routing here. ``remaining_rmst`` integrates start-to-tau
     survival among patients who actually reach this state alive. Undefined
-    conditional quantities for zero-mass leaves are NaN.
+    conditional quantities for zero-mass outcomes are NaN.
 
-    ``rmst_contribution`` allocates baseline path RMST to this leaf; these
+    ``rmst_contribution`` allocates baseline path RMST to this outcome; these
     contributions sum to the whole strategy RMST, including earlier segments.
-    Leaf contrasts are descriptive, since routing changes subgroup composition.
+    Outcome contrasts are descriptive, since routing changes subgroup composition.
     """
 
     name: str
@@ -79,67 +79,67 @@ class AnalysisResult:
     tau: float
     population: Population
     rmst: float
-    leaves: Mapping[str, LeafResult]
+    outcomes: Mapping[str, OutcomeResult]
     _routes: tuple[_Route, ...] = field(repr=False)
 
-    def survival(self, times, *, leaf: str | None = None):
-        """Strategy survival, or baseline path survival conditional on a leaf.
+    def survival(self, times, *, outcome: str | None = None):
+        """Strategy survival, or baseline path survival conditional on an outcome.
 
-        Leaf curves use potential routing, not survival conditioning at entry.
-        For entry-conditioned outcomes use ``leaves[name].remaining_rmst``.
+        Outcome curves use potential routing, not survival conditioning at entry.
+        For entry-conditioned outcomes use ``outcomes[name].remaining_rmst``.
         """
         times = np.asarray(times, dtype=float)
         if np.any(~np.isfinite(times)) or np.any(times < 0) or np.any(times > self.tau):
             raise ValueError("Survival times must lie between zero and analysis tau.")
-        if leaf is not None and leaf not in self.leaves:
-            raise KeyError(leaf)
-        routes = self._routes if leaf is None else tuple(r for r in self._routes if r.states[-1].name == leaf)
+        if outcome is not None and outcome not in self.outcomes:
+            raise KeyError(outcome)
+        routes = self._routes if outcome is None else tuple(r for r in self._routes if r.states[-1].name == outcome)
         mass = sum(r.weight for r in routes)
         if mass == 0:
-            raise ValueError("Conditional survival is undefined for an unreachable leaf.")
+            raise ValueError("Conditional survival is undefined for an unreachable outcome.")
         return sum((r.weight * r.survival(times) for r in routes), np.zeros_like(times)) / mass
 
-    def compare_leaves(self, left: str, right: str, *, metric: str = "path_rmst") -> RMSTComparison:
+    def compare_outcomes(self, left: str, right: str, *, metric: str = "path_rmst") -> RMSTComparison:
         """Return left minus right; choose path_rmst or remaining_rmst.
 
         The default uses a common baseline and horizon. Remaining-RMST contrasts
-        may have different lower integration limits if leaf start times differ.
+        may have different lower integration limits if outcome start times differ.
         These selected-group contrasts do not estimate a causal treatment effect.
         """
         if metric not in ("path_rmst", "remaining_rmst"):
             raise ValueError("metric must be 'path_rmst' or 'remaining_rmst'.")
-        a, b = getattr(self.leaves[left], metric), getattr(self.leaves[right], metric)
+        a, b = getattr(self.outcomes[left], metric), getattr(self.outcomes[right], metric)
         if not isfinite(a) or not isfinite(b):
-            raise ValueError("Cannot compare a leaf with zero conditioning probability.")
+            raise ValueError("Cannot compare an outcome with zero conditioning probability.")
         return RMSTComparison(left, right, self.tau, a, b, a - b, metric)
 
     def pairwise(self, *, metric: str = "path_rmst") -> tuple[RMSTComparison, ...]:
         """Compare every pair with nonzero conditioning probability."""
         if metric not in ("path_rmst", "remaining_rmst"):
             raise ValueError("metric must be 'path_rmst' or 'remaining_rmst'.")
-        names = [name for name, result in self.leaves.items() if isfinite(getattr(result, metric))]
-        return tuple(self.compare_leaves(a, b, metric=metric) for a, b in combinations(names, 2))
+        names = [name for name, result in self.outcomes.items() if isfinite(getattr(result, metric))]
+        return tuple(self.compare_outcomes(a, b, metric=metric) for a, b in combinations(names, 2))
 
 
 def evaluate(schema: TreatmentSchema, population: Population, tau: float) -> AnalysisResult:
     """Evaluate a schema at a common finite absolute-time horizon.
 
-    All terminal segments must have begun by tau and support tau, including
-    zero-probability leaves. This catches incomplete schema specifications even
+    All outcome segments must have begun by tau and support tau, including
+    zero-probability outcomes. This catches incomplete schema specifications even
     at perfect-assay boundaries. No unsupported curve extrapolation is used.
     """
     schema.validate()
     if not isfinite(tau) or tau < 0:
         raise ValueError("tau must be finite and nonnegative.")
-    leaf_nodes = schema.leaves
+    outcome_nodes = schema.outcomes
     for node in schema.nodes.values():
         if isinstance(node, StateNode):
             if isinstance(node.model, StratifiedSurvival):
                 missing = {s.name for s in population.strata} - node.model.models.keys()
                 if missing:
                     raise ValueError(f"State {node.name!r} lacks models for strata {sorted(missing)}.")
-        if node.name in leaf_nodes and not node.model.start <= tau <= node.model.stop:
-            raise ValueError(f"Leaf {node.name!r} must start by tau and support tau.")
+        if node.name in outcome_nodes and not node.model.start <= tau <= node.model.stop:
+            raise ValueError(f"Outcome {node.name!r} must start by tau and support tau.")
 
     routes = []
 
@@ -169,7 +169,7 @@ def evaluate(schema: TreatmentSchema, population: Population, tau: float) -> Ana
         if stratum.weight > 0:
             walk(schema.root, stratum, stratum.weight, {}, ())
 
-    totals = {name: [0.0, 0.0, 0.0, 0.0] for name in leaf_nodes}
+    totals = {name: [0.0, 0.0, 0.0, 0.0] for name in outcome_nodes}
     cache = {}
 
     def segment(model: StateModel, stratum, end):
@@ -198,19 +198,20 @@ def evaluate(schema: TreatmentSchema, population: Population, tau: float) -> Ana
         total[2] += route.weight * area
         total[3] += route.weight * entry_alive * remaining
 
-    leaves = {}
+    outcomes = {}
     for name, (mass, reach, contribution, remaining) in totals.items():
-        leaves[name] = LeafResult(name, leaf_nodes[name].model.start, mass, reach,
-                                  contribution / mass if mass > 0 else np.nan,
-                                  remaining / reach if reach > 0 else np.nan, contribution)
-    return AnalysisResult(schema.name, tau, population, sum(x.rmst_contribution for x in leaves.values()),
-                          MappingProxyType(leaves), tuple(routes))
+        outcomes[name] = OutcomeResult(
+            name, outcome_nodes[name].model.start, mass, reach,
+            contribution / mass if mass > 0 else np.nan,
+            remaining / reach if reach > 0 else np.nan, contribution)
+    return AnalysisResult(schema.name, tau, population, sum(x.rmst_contribution for x in outcomes.values()),
+                          MappingProxyType(outcomes), tuple(routes))
 
 
 def compare_strategies(left: AnalysisResult, right: AnalysisResult) -> RMSTComparison:
     """Compare complete policies on the same population and time horizon.
 
-    Use this for notebook-style adaptive versus treat-all comparisons. Leaf
+    Use this to compare complete treatment strategies on one population. Outcome
     differences alone generally compare differently selected patient groups.
     """
     if left.tau != right.tau or left.population != right.population:

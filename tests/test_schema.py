@@ -3,15 +3,13 @@
 Run from the repo root after ``python -m pip install -e .``:
     python -m unittest discover -s tests -p test_schema.py -v
 
-Or run this file directly to print the five-leaf example's RMST comparisons:
+Or run this file directly to print the five-outcome example's RMST comparisons:
     python tests/test_schema.py
 """
 from __future__ import annotations
 
-import ast
 from dataclasses import dataclass
 from itertools import product
-import json
 from pathlib import Path
 import sys
 import unittest
@@ -25,7 +23,7 @@ TRAPEZOID = getattr(np, "trapezoid", None) or np.trapz
 
 from oomami import (
     BiomarkerModel, BinaryBiomarker, BinarySwitchRule, MeasurementNode, Population,
-    PresentationModel, StateNode, StratifiedSurvival, Stratum, TabulatedSurvival,
+    OutcomeResult, StateNode, StratifiedSurvival, Stratum, TabulatedSurvival,
     TreatmentModel, TreatmentNode, TreatmentSchema, WeibullSurvival, binary_schema,
     compare_strategies, evaluate,
 )
@@ -43,48 +41,48 @@ def build_example_schema():
         models = {s.name: WeibullSurvival(1.15, scale * (1.3 if s.biomarkers["b0"] else .8),
                                          start=start, stop=stop)
                   for s in example_population().strata}
-        return StateNode(name, StratifiedSurvival(models), next_node)
+        return StateNode(StratifiedSurvival(models), next_node, name=name)
 
     def measure(index, next_node):
-        return MeasurementNode(f"assay{index}", BinaryBiomarker(f"b{index}", .8, .7), next_node)
+        return MeasurementNode(BinaryBiomarker(.8, .7, marker=f"b{index}"), next_node, name=f"assay{index}")
 
-    end_3 = measure(3, TreatmentNode("rule3", BinarySwitchRule("assay3"), {
-        "positive": state("leaf3+", 32, start=12),
-        "negative": state("leaf3-", 15, start=12),
-    }))
-    end_4 = measure(4, TreatmentNode("rule4", BinarySwitchRule("assay4"), {
-        "positive": state("leaf4+", 24, start=12),
-        "negative": state("leaf4-", 11, start=12),
-    }))
-    middle = measure(2, TreatmentNode("rule2", BinarySwitchRule("assay2"), {
+    end_3 = measure(3, TreatmentNode(BinarySwitchRule("assay3"), {
+        "positive": state("outcome3+", 32, start=12),
+        "negative": state("outcome3-", 15, start=12),
+    }, name="rule3"))
+    end_4 = measure(4, TreatmentNode(BinarySwitchRule("assay4"), {
+        "positive": state("outcome4+", 24, start=12),
+        "negative": state("outcome4-", 11, start=12),
+    }, name="rule4"))
+    middle = measure(2, TreatmentNode(BinarySwitchRule("assay2"), {
         "positive": state("middle3", 23, start=6, stop=12, next_node=end_3),
         "negative": state("middle4", 19, start=6, stop=12, next_node=end_4),
-    }))
-    root = measure(0, measure(1, TreatmentNode("rule1", BinarySwitchRule(("assay0", "assay1")), {
-        "positive": state("leaf1", 27),
+    }, name="rule2"))
+    root = measure(0, measure(1, TreatmentNode(BinarySwitchRule(("assay0", "assay1")), {
+        "positive": state("outcome1", 27),
         "negative": state("initial", 20, stop=6, next_node=middle),
-    })))
-    return TreatmentSchema(root, "five-leaf strategy")
+    }, name="rule1")))
+    return TreatmentSchema(root, "five-outcome strategy")
 
 
 def example_population():
     """Correlated markers: all five are true together or all false together."""
-    return Population((Stratum("positive", .4, {f"b{i}": True for i in range(5)}),
-                       Stratum("negative", .6, {f"b{i}": False for i in range(5)})))
+    return Population((Stratum(.4, {f"b{i}": True for i in range(5)}, name="positive"),
+                       Stratum(.6, {f"b{i}": False for i in range(5)}, name="negative")))
 
 
 class SchemaAnalysisTests(unittest.TestCase):
-    def test_five_leaf_tree_and_all_comparisons(self):
+    def test_five_outcome_tree_and_all_comparisons(self):
         schema, population = build_example_schema(), example_population()
         result = evaluate(schema, population, 48)
-        self.assertEqual(set(result.leaves), {"leaf1", "leaf3+", "leaf3-", "leaf4+", "leaf4-"})
+        self.assertEqual(set(result.outcomes), {"outcome1", "outcome3+", "outcome3-", "outcome4+", "outcome4-"})
         self.assertEqual(len(result.pairwise()), 10)
-        self.assertAlmostEqual(sum(x.route_probability for x in result.leaves.values()), 1)
-        self.assertAlmostEqual(sum(x.rmst_contribution for x in result.leaves.values()), result.rmst)
-        self.assertGreater(result.compare_leaves("leaf3+", "leaf3-").delta_rmst, 0)
-        self.assertGreater(result.compare_leaves("leaf3+", "leaf3-", metric="remaining_rmst").delta_rmst, 0)
+        self.assertAlmostEqual(sum(x.route_probability for x in result.outcomes.values()), 1)
+        self.assertAlmostEqual(sum(x.rmst_contribution for x in result.outcomes.values()), result.rmst)
+        self.assertGreater(result.compare_outcomes("outcome3+", "outcome3-").delta_rmst, 0)
+        self.assertGreater(result.compare_outcomes("outcome3+", "outcome3-", metric="remaining_rmst").delta_rmst, 0)
         for comparison in result.pairwise():
-            reverse = result.compare_leaves(comparison.right, comparison.left)
+            reverse = result.compare_outcomes(comparison.right, comparison.left)
             self.assertAlmostEqual(comparison.delta_rmst, -reverse.delta_rmst)
         grid = np.linspace(0, 48, 10001)
         curve = result.survival(grid)
@@ -92,68 +90,69 @@ class SchemaAnalysisTests(unittest.TestCase):
         self.assertTrue(np.all(np.diff(curve) <= 0))
         assert_allclose(TRAPEZOID(curve, grid), result.rmst, atol=2e-6)
         self.assertTrue(0 <= result.survival(10) <= 1)
-        for name, leaf in result.leaves.items():
-            self.assertLessEqual(leaf.reach_probability, leaf.route_probability)
-            assert_allclose(TRAPEZOID(result.survival(grid, leaf=name), grid), leaf.path_rmst, atol=2e-6)
+        for name, outcome in result.outcomes.items():
+            self.assertLessEqual(outcome.reach_probability, outcome.route_probability)
+            assert_allclose(TRAPEZOID(result.survival(grid, outcome=name), grid), outcome.path_rmst, atol=2e-6)
 
     def test_binary_mixture_by_hand(self):
         a = StratifiedSurvival({"positive": WeibullSurvival(1, 30), "negative": WeibullSurvival(1, 10)})
         e = StratifiedSurvival({"positive": WeibullSurvival(1, 8), "negative": WeibullSurvival(1, 25)})
         population = Population.binary(.4)
-        result = evaluate(binary_schema(a, e, BinaryBiomarker("marker", .8, .7)), population, 48)
+        result = evaluate(binary_schema(a, e, BinaryBiomarker(.8, .7)), population, 48)
+        self.assertIsInstance(result.outcomes["A"], OutcomeResult)
         u = lambda scale: scale * (1 - np.exp(-48 / scale))
         expected_a = .4 * .8 * u(30) + .6 * .3 * u(10)
         expected_e = .4 * .2 * u(8) + .6 * .7 * u(25)
         self.assertAlmostEqual(result.rmst, expected_a + expected_e)
-        self.assertAlmostEqual(result.leaves["A"].path_rmst, expected_a / .5)
-        self.assertAlmostEqual(result.leaves["E"].path_rmst, expected_e / .5)
-        self.assertAlmostEqual(result.compare_leaves("A", "E").delta_rmst, (expected_a - expected_e) / .5)
-        self.assertAlmostEqual(result.leaves["A"].remaining_rmst, result.leaves["A"].path_rmst)
+        self.assertAlmostEqual(result.outcomes["A"].path_rmst, expected_a / .5)
+        self.assertAlmostEqual(result.outcomes["E"].path_rmst, expected_e / .5)
+        self.assertAlmostEqual(result.compare_outcomes("A", "E").delta_rmst, (expected_a - expected_e) / .5)
+        self.assertAlmostEqual(result.outcomes["A"].remaining_rmst, result.outcomes["A"].path_rmst)
 
     def test_sequential_survival_and_survivor_selection(self):
-        # All patients share one terminal state. Frailer patients are less
+        # All patients share one treatment outcome. Frailer patients are less
         # likely to survive its entry time and have less remaining RMST.
         prior = StratifiedSurvival({"positive": WeibullSurvival(1, 5, stop=6),
                                     "negative": WeibullSurvival(1, 20, stop=6)})
         final = StratifiedSurvival({"positive": WeibullSurvival(1, 10, start=6),
                                     "negative": WeibullSurvival(1, 30, start=6)})
-        schema = TreatmentSchema(StateNode("initial", prior, StateNode("final", final)))
+        schema = TreatmentSchema(StateNode(prior, StateNode(final, name="final"), name="initial"))
         result = evaluate(schema, Population.binary(.5), 24)
         reach = .5 * np.exp(-6 / 5) + .5 * np.exp(-6 / 20)
         post = .5 * np.exp(-6 / 5) * 10 * (1 - np.exp(-18 / 10))
         post += .5 * np.exp(-6 / 20) * 30 * (1 - np.exp(-18 / 30))
         pre = .5 * 5 * (1 - np.exp(-6 / 5)) + .5 * 20 * (1 - np.exp(-6 / 20))
         self.assertAlmostEqual(result.rmst, pre + post)
-        self.assertAlmostEqual(result.leaves["final"].reach_probability, reach)
-        self.assertAlmostEqual(result.leaves["final"].remaining_rmst, post / reach)
+        self.assertAlmostEqual(result.outcomes["final"].reach_probability, reach)
+        self.assertAlmostEqual(result.outcomes["final"].remaining_rmst, post / reach)
         assert_allclose(result.survival([0, 6, 24]), [1, reach,
             .5 * np.exp(-6 / 5 - 18 / 10) + .5 * np.exp(-6 / 20 - 18 / 30)])
 
-    def test_shared_leaf_subtree(self):
-        shared = StateNode("shared", WeibullSurvival(1, 20))
-        schema = TreatmentSchema(MeasurementNode("test", BinaryBiomarker("marker", .8, .7),
-            TreatmentNode("rule", BinarySwitchRule("test"), {"positive": shared, "negative": shared})))
+    def test_shared_outcome_subtree(self):
+        shared = StateNode(WeibullSurvival(1, 20), name="shared")
+        schema = TreatmentSchema(MeasurementNode(BinaryBiomarker(.8, .7),
+            TreatmentNode(BinarySwitchRule("test"), {"positive": shared, "negative": shared}, name="rule"), name="test"))
         result = evaluate(schema, Population.binary(.4), 48)
-        self.assertEqual(len(result.leaves), 1)
-        self.assertAlmostEqual(result.leaves["shared"].route_probability, 1)
+        self.assertEqual(len(result.outcomes), 1)
+        self.assertAlmostEqual(result.outcomes["shared"].route_probability, 1)
         self.assertAlmostEqual(result.rmst, 20 * (1 - np.exp(-48 / 20)))
 
-    def test_zero_probability_leaves_and_prevalence_boundaries(self):
+    def test_zero_probability_outcomes_and_prevalence_boundaries(self):
         for prevalence, eta, zeta in product((0, .5, 1), (0, 1), (0, 1)):
             with self.subTest(prevalence=prevalence, sensitivity=eta, specificity=zeta):
                 result = evaluate(binary_schema(WeibullSurvival(1, 20), WeibullSurvival(1, 10),
-                    BinaryBiomarker("marker", eta, zeta)), Population.binary(prevalence), 24)
+                    BinaryBiomarker(eta, zeta)), Population.binary(prevalence), 24)
                 p_a = prevalence * eta + (1 - prevalence) * (1 - zeta)
                 expected = p_a * 20 * (1 - np.exp(-24 / 20)) + (1 - p_a) * 10 * (1 - np.exp(-24 / 10))
                 self.assertAlmostEqual(result.rmst, expected)
                 if p_a in (0, 1):
                     name = "A" if p_a == 0 else "E"
-                    self.assertTrue(np.isnan(result.leaves[name].path_rmst))
-                    self.assertEqual(result.leaves[name].rmst_contribution, 0)
+                    self.assertTrue(np.isnan(result.outcomes[name].path_rmst))
+                    self.assertEqual(result.outcomes[name].rmst_contribution, 0)
                     with self.assertRaises(ValueError):
-                        result.compare_leaves("A", "E")
+                        result.compare_outcomes("A", "E")
                     with self.assertRaises(ValueError):
-                        result.survival([0, 1], leaf=name)
+                        result.survival([0, 1], outcome=name)
 
     def test_custom_rule_uses_multiple_measurements(self):
         @dataclass(frozen=True)
@@ -165,87 +164,87 @@ class SchemaAnalysisTests(unittest.TestCase):
             def choose(self, history):
                 return "both" if history["test0"] and history["test1"] else "other"
 
-        tree = MeasurementNode("test0", BinaryBiomarker("marker", .8, .7),
-            MeasurementNode("test1", BinaryBiomarker("marker", .6, .9),
-                TreatmentNode("rule", BothPositive(), {
-                    "both": StateNode("A", WeibullSurvival(1, 20)),
-                    "other": StateNode("E", WeibullSurvival(1, 10))})))
+        tree = MeasurementNode(BinaryBiomarker(.8, .7),
+            MeasurementNode(BinaryBiomarker(.6, .9),
+                TreatmentNode(BothPositive(), {
+                    "both": StateNode(WeibullSurvival(1, 20), name="A"),
+                    "other": StateNode(WeibullSurvival(1, 10), name="E")}, name="rule"), name="test1"), name="test0")
         result = evaluate(TreatmentSchema(tree), Population.binary(.4), 24)
-        self.assertAlmostEqual(result.leaves["A"].route_probability, .4 * .8 * .6 + .6 * .3 * .1)
+        self.assertAlmostEqual(result.outcomes["A"].route_probability, .4 * .8 * .6 + .6 * .3 * .1)
 
     def test_binary_rule_combines_and_reuses_readings(self):
         for combine, expected in (("all", .4 * .8 * .6 + .6 * .3 * .1),
                                   ("any", .4 * (1 - .2 * .4) + .6 * (1 - .7 * .9))):
-            a, e = StateNode("A", WeibullSurvival(1, 20)), StateNode("E", WeibullSurvival(1, 10))
+            a, e = StateNode(WeibullSurvival(1, 20), name="A"), StateNode(WeibullSurvival(1, 10), name="E")
             # A second rule reuses assay0 instead of measuring it again.
-            later = TreatmentNode("later", BinarySwitchRule("test0"), {"positive": a, "negative": e})
-            tree = MeasurementNode("test0", BinaryBiomarker("marker", .8, .7),
-                MeasurementNode("test1", BinaryBiomarker("marker", .6, .9),
-                    TreatmentNode("rule", BinarySwitchRule(("test0", "test1"), combine=combine), {
-                        "positive": later, "negative": e})))
+            later = TreatmentNode(BinarySwitchRule("test0"), {"positive": a, "negative": e}, name="later")
+            tree = MeasurementNode(BinaryBiomarker(.8, .7),
+                MeasurementNode(BinaryBiomarker(.6, .9),
+                    TreatmentNode(BinarySwitchRule(("test0", "test1"), combine=combine), {
+                        "positive": later, "negative": e}, name="rule"), name="test1"), name="test0")
             result = evaluate(TreatmentSchema(tree), Population.binary(.4), 24)
             # For 'any', the later rule additionally requires test0 positive.
             expected_a = expected if combine == "all" else .4 * .8 + .6 * .3
-            self.assertAlmostEqual(result.leaves["A"].route_probability, expected_a)
+            self.assertAlmostEqual(result.outcomes["A"].route_probability, expected_a)
 
     def test_custom_assay_conditions_on_history(self):
         class CopyPrevious(BiomarkerModel):
             def probabilities(self, stratum, history):
                 return {history["test0"]: 1.0}
 
-        tree = MeasurementNode("test0", BinaryBiomarker("marker", .8, .7),
-            MeasurementNode("test1", CopyPrevious(),
-                TreatmentNode("rule", BinarySwitchRule("test1"), {
-                    "positive": StateNode("A", WeibullSurvival(1, 20)),
-                    "negative": StateNode("E", WeibullSurvival(1, 10))})))
+        tree = MeasurementNode(BinaryBiomarker(.8, .7),
+            MeasurementNode(CopyPrevious(),
+                TreatmentNode(BinarySwitchRule("test1"), {
+                    "positive": StateNode(WeibullSurvival(1, 20), name="A"),
+                    "negative": StateNode(WeibullSurvival(1, 10), name="E")}, name="rule"), name="test1"), name="test0")
         result = evaluate(TreatmentSchema(tree), Population.binary(.4), 24)
-        self.assertAlmostEqual(result.leaves["A"].route_probability, .4 * .8 + .6 * .3)
+        self.assertAlmostEqual(result.outcomes["A"].route_probability, .4 * .8 + .6 * .3)
 
 
-class NotebookParityTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        # Extract definitions only: no notebook plots, writes, or simulations.
-        notebook = json.loads((ROOT / "notebooks/originals/presentation.ipynb").read_text(encoding="utf-8"))
-        names = {"weibull_survival", "scale_from_median", "build_scenario", "rmst_from_curve"}
-        definitions = {}
-        for cell in notebook["cells"]:
-            if cell["cell_type"] != "code":
-                continue
-            code = "\n".join(line for line in "".join(cell["source"]).splitlines() if not line.startswith("%"))
-            for definition in ast.parse(code).body:
-                if isinstance(definition, ast.FunctionDef) and definition.name in names:
-                    definitions[definition.name] = definition
-        cls.reference = {"np": np, "TRAPEZOID": getattr(np, "trapezoid", None) or np.trapz}
-        exec(compile(ast.Module(body=list(definitions.values()), type_ignores=[]), "notebook-definitions", "exec"), cls.reference)
-        cls.scenario = cls.reference["build_scenario"](.5, .534, 33.963, 28, 12, 7, 57)
-
+class PopulationReweightingTests(unittest.TestCase):
     def test_fixed_curves_and_target_prevalence_sweep(self):
-        model = PresentationModel.from_scenario(self.scenario)
-        original = self.scenario["S_A_minus"].copy()
+        from scipy.special import gamma, gammainc
+
+        alpha = StratifiedSurvival({"positive": WeibullSurvival(.8, 32),
+                                    "negative": WeibullSurvival(1.2, 11)})
+        beta = StratifiedSurvival({"positive": WeibullSurvival(1.4, 9),
+                                   "negative": WeibullSurvival(.9, 25)})
+        schema = TreatmentSchema(MeasurementNode(BinaryBiomarker(.8, .6, marker="response"),
+            TreatmentNode(BinarySwitchRule("assay", positive="alpha", negative="beta"), {
+                "alpha": StateNode(alpha, name="therapy-alpha"),
+                "beta": StateNode(beta, name="therapy-beta")}, name="choose"), name="assay"), name="adaptive")
+        all_alpha = TreatmentSchema(StateNode(alpha, name="therapy-alpha"), name="all-alpha")
+        all_beta = TreatmentSchema(StateNode(beta, name="therapy-beta"), name="all-beta")
         tau, eta, zeta = 48, .8, .6
-        u = {key: self.reference["rmst_from_curve"](self.scenario["t"], self.scenario[key], tau)
-             for key in ("S_A_plus", "S_A_minus", "S_E_plus", "S_E_minus")}
+        grid = np.linspace(0, tau, 101)
+        curves = {(therapy, stratum): model.survival(grid).copy()
+                  for therapy, state in (("alpha", alpha), ("beta", beta))
+                  for stratum, model in state.models.items()}
+
+        # Independent closed-form integrals, rather than notebook execution.
+        u = {(therapy, stratum): model.scale / model.shape * gamma(1 / model.shape)
+             * gammainc(1 / model.shape, (tau / model.scale) ** model.shape)
+             for therapy, state in (("alpha", alpha), ("beta", beta))
+             for stratum, model in state.models.items()}
         for prevalence in (0, .05, .5, .95, 1):
-            population = model.population(prevalence)
-            adaptive = evaluate(model.adaptive(eta, zeta), population, tau)
-            a, e = (evaluate(model.uniform(treatment), population, tau) for treatment in ("A", "E"))
-            expected = prevalence * (eta * u["S_A_plus"] + (1 - eta) * u["S_E_plus"])
-            expected += (1 - prevalence) * ((1 - zeta) * u["S_A_minus"] + zeta * u["S_E_minus"])
-            expected_a = prevalence * u["S_A_plus"] + (1 - prevalence) * u["S_A_minus"]
-            expected_e = prevalence * u["S_E_plus"] + (1 - prevalence) * u["S_E_minus"]
-            self.assertAlmostEqual(adaptive.rmst, expected, places=11)
-            self.assertAlmostEqual(a.rmst, expected_a, places=11)
-            self.assertAlmostEqual(e.rmst, expected_e, places=11)
-            self.assertAlmostEqual(compare_strategies(adaptive, a).delta_rmst, expected - expected_a, places=11)
-            self.assertAlmostEqual(compare_strategies(adaptive, e).delta_rmst, expected - expected_e, places=11)
-            t = self.scenario["t"]
-            mask = t <= tau
-            expected_curve = prevalence * (eta * self.scenario["S_A_plus"] + (1 - eta) * self.scenario["S_E_plus"])
-            expected_curve += (1 - prevalence) * ((1 - zeta) * self.scenario["S_A_minus"] + zeta * self.scenario["S_E_minus"])
-            assert_allclose(adaptive.survival(t[mask]), expected_curve[mask], atol=1e-14)
-        assert_allclose(self.scenario["S_A_minus"], original)
-        self.assertEqual(model.decomposition_prevalence, .5)
+            population = Population.binary(prevalence, marker="response")
+            adaptive = evaluate(schema, population, tau)
+            a, b = evaluate(all_alpha, population, tau), evaluate(all_beta, population, tau)
+            expected = prevalence * (eta * u["alpha", "positive"] + (1 - eta) * u["beta", "positive"])
+            expected += (1 - prevalence) * ((1 - zeta) * u["alpha", "negative"] + zeta * u["beta", "negative"])
+            expected_a = prevalence * u["alpha", "positive"] + (1 - prevalence) * u["alpha", "negative"]
+            expected_b = prevalence * u["beta", "positive"] + (1 - prevalence) * u["beta", "negative"]
+            self.assertAlmostEqual(adaptive.rmst, expected, places=9)
+            self.assertAlmostEqual(a.rmst, expected_a, places=9)
+            self.assertAlmostEqual(b.rmst, expected_b, places=9)
+            self.assertAlmostEqual(compare_strategies(adaptive, a).delta_rmst, expected - expected_a, places=9)
+            self.assertAlmostEqual(compare_strategies(adaptive, b).delta_rmst, expected - expected_b, places=9)
+            expected_curve = prevalence * (eta * curves["alpha", "positive"] + (1 - eta) * curves["beta", "positive"])
+            expected_curve += (1 - prevalence) * ((1 - zeta) * curves["alpha", "negative"] + zeta * curves["beta", "negative"])
+            assert_allclose(adaptive.survival(grid), expected_curve, atol=1e-14)
+        for therapy, state in (("alpha", alpha), ("beta", beta)):
+            for stratum, model in state.models.items():
+                assert_allclose(model.survival(grid), curves[therapy, stratum])
 
 
 class ModelAndValidationTests(unittest.TestCase):
@@ -279,31 +278,31 @@ class ModelAndValidationTests(unittest.TestCase):
             with self.assertRaises(ValueError): TabulatedSurvival([0, 1, 2], values)
         for prevalence in (-.1, 1.1, np.nan):
             with self.assertRaises(ValueError): Population.binary(prevalence)
-        with self.assertRaises(ValueError): BinaryBiomarker("x", np.nan, .8)
-        with self.assertRaises(ValueError): Population((Stratum("x", .2, {}),))
+        with self.assertRaises(ValueError): BinaryBiomarker(np.nan, .8, marker="x")
+        with self.assertRaises(ValueError): Population((Stratum(.2, {}, name="x"),))
 
     def test_invalid_schema_and_support(self):
-        leaf = StateNode("leaf", WeibullSurvival(1, 10))
+        outcome = StateNode(WeibullSurvival(1, 10), name="outcome")
         for root in (
-            TreatmentNode("rule", BinarySwitchRule("missing"), {"positive": leaf, "negative": leaf}),
-            MeasurementNode("assay", BinaryBiomarker("marker", .8, .7),
-                TreatmentNode("rule", BinarySwitchRule("assay"), {"positive": leaf})),
-            StateNode("initial", WeibullSurvival(1, 10, stop=6), StateNode("bad", WeibullSurvival(1, 10, start=7))),
-            StateNode("initial", WeibullSurvival(1, 10), leaf),
-            MeasurementNode("leaf", BinaryBiomarker("marker", .8, .7), leaf),
+            TreatmentNode(BinarySwitchRule("missing"), {"positive": outcome, "negative": outcome}, name="rule"),
+            MeasurementNode(BinaryBiomarker(.8, .7),
+                TreatmentNode(BinarySwitchRule("assay"), {"positive": outcome}, name="rule"), name="assay"),
+            StateNode(WeibullSurvival(1, 10, stop=6), StateNode(WeibullSurvival(1, 10, start=7), name="bad"), name="initial"),
+            StateNode(WeibullSurvival(1, 10), outcome, name="initial"),
+            MeasurementNode(BinaryBiomarker(.8, .7), outcome, name="outcome"),
         ):
             with self.subTest(root=root.name), self.assertRaises(ValueError): TreatmentSchema(root)
-        cycle = StateNode("cycle", WeibullSurvival(1, 10, stop=1))
+        cycle = StateNode(WeibullSurvival(1, 10, stop=1), name="cycle")
         object.__setattr__(cycle, "next", cycle)
         with self.assertRaisesRegex(ValueError, "cycle"): TreatmentSchema(cycle)
-        finite = TreatmentSchema(StateNode("finite", WeibullSurvival(1, 10, stop=12)))
+        finite = TreatmentSchema(StateNode(WeibullSurvival(1, 10, stop=12), name="finite"))
         for tau in (-1, 13, np.nan):
             with self.assertRaises(ValueError): evaluate(finite, Population.binary(.5), tau)
         a = evaluate(finite, Population.binary(.5), 12)
         b = evaluate(finite, Population.binary(.6), 12)
         with self.assertRaises(ValueError): compare_strategies(a, b)
         with self.assertRaises(ValueError): a.survival([13])
-        with self.assertRaises(ValueError): a.compare_leaves("finite", "finite", metric="bad")
+        with self.assertRaises(ValueError): a.compare_outcomes("finite", "finite", metric="bad")
         with self.assertRaises(ValueError): a.pairwise(metric="bad")
         self.assertEqual(evaluate(finite, Population.binary(.5), 0).rmst, 0)
 
@@ -311,9 +310,9 @@ class ModelAndValidationTests(unittest.TestCase):
 if __name__ == "__main__":
     analysis = evaluate(build_example_schema(), example_population(), tau=48)
     print(f"Strategy RMST(48): {analysis.rmst:.4f}")
-    for leaf in analysis.leaves.values():
-        print(f"{leaf.name:8s} route={leaf.route_probability:.4f} reach={leaf.reach_probability:.4f} "
-              f"path RMST={leaf.path_rmst:.4f} remaining RMST={leaf.remaining_rmst:.4f}")
+    for outcome in analysis.outcomes.values():
+        print(f"{outcome.name:8s} route={outcome.route_probability:.4f} reach={outcome.reach_probability:.4f} "
+              f"path RMST={outcome.path_rmst:.4f} remaining RMST={outcome.remaining_rmst:.4f}")
     for comparison in analysis.pairwise():
         print(f"{comparison.left} - {comparison.right}: delta RMST = {comparison.delta_rmst:+.4f}")
     unittest.main()

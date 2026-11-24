@@ -1,0 +1,138 @@
+<html>
+  <body>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+      <div class="mermaid">
+    
+        classDiagram
+          class AnalysisResult {
+            outcomes : Mapping[str, OutcomeResult]
+            name : str
+            population
+            rmst : float
+            tau : float
+            compare_outcomes(left: str, right: str) RMSTComparison
+            pairwise() tuple[RMSTComparison, ...]
+            survival(times)
+          }
+          class BinaryBiomarker {
+            marker : str
+            sensitivity : float
+            specificity : float
+            probabilities(stratum: Stratum, history: Mapping[str, Hashable])
+          }
+          class BinarySwitchRule {
+            branches
+            combine : str
+            measurement : str | tuple[str, ...]
+            measurements
+            negative : str
+            positive : str
+            choose(history: Mapping[str, Hashable]) str
+          }
+          class BiomarkerModel {
+            probabilities(stratum: Stratum, history: Mapping[str, Hashable])* Mapping[Hashable, float]
+          }
+          class OutcomeResult {
+            name : str
+            path_rmst : float
+            reach_probability : float
+            remaining_rmst : float
+            rmst_contribution : float
+            route_probability : float
+            start : float
+          }
+          class MeasurementNode {
+            model
+            name : str
+            next : Union
+          }
+          class Population {
+            strata : tuple[Stratum, ...]
+            binary(prevalence: float, marker: str)
+          }
+          class RMSTComparison {
+            delta_rmst : float
+            estimand : str
+            left : str
+            left_rmst : float
+            right : str
+            right_rmst : float
+            tau : float
+          }
+          class StateModel {
+            start : float
+            stop : float
+            rmst(tau: float, stratum: str) float
+            survival(t, stratum: str)*
+          }
+          class StateNode {
+            model
+            name : str
+            next : Node | None
+          }
+          class StratifiedSurvival {
+            models : Mapping[str, StateModel]
+            start
+            stop
+            rmst(tau: float, stratum: str) float
+            survival(t, stratum: str)
+          }
+          class Stratum {
+            biomarkers : Mapping[str, bool]
+            name : str
+            weight : float
+          }
+          class TabulatedSurvival {
+            start : float
+            stop : float | None
+            times : tuple[float, ...]
+            values : tuple[float, ...]
+            from_mixture(aggregate: StateModel, positive: StateModel, prevalence: float, times)
+            rmst(tau: float, stratum: str) float
+            survival(t, stratum: str)
+          }
+          class TreatmentModel {
+            branches : tuple[str, ...]
+            measurements : tuple[str, ...]
+            choose(history: Mapping[str, Hashable])* str
+          }
+          class TreatmentNode {
+            branches : Mapping[str, Node]
+            model
+            name : str
+          }
+          class TreatmentSchema {
+            outcomes : Mapping[str, StateNode]
+            name : str
+            nodes : Mapping[str, Node]
+            root : Union
+            validate() None
+          }
+          class WeibullSurvival {
+            origin : float
+            scale : float
+            shape : float
+            start : float
+            stop : float
+            from_median(median: float, shape: float)
+            survival(t, stratum: str)
+          }
+          class _Route {
+            states : tuple[StateNode, ...]
+            stratum : str
+            weight : float
+            survival(times)
+          }
+          BinaryBiomarker --|> BiomarkerModel
+          StratifiedSurvival --|> StateModel
+          TabulatedSurvival --|> StateModel
+          WeibullSurvival --|> StateModel
+          BinarySwitchRule --|> TreatmentModel
+          MeasurementNode --> BiomarkerModel : model
+          AnalysisResult --> Population : population
+          StateNode --> StateModel : model
+          TreatmentNode --> TreatmentModel : model
+  
+       </div>
+  </body>
+</html>

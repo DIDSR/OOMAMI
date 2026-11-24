@@ -103,7 +103,7 @@ class WeibullSurvival(StateModel):
 
 @dataclass(frozen=True)
 class TabulatedSurvival(StateModel):
-    """Piecewise-linear survival, including the notebook's residual curves.
+    """Piecewise-linear survival from supplied curve values.
 
     Input values are unconditional survival on an absolute-time grid beginning
     at zero. Values are validated, never repaired by clipping or sorting.

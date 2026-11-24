@@ -1,0 +1,1 @@
+pyreverse -o svg ../src/oomami

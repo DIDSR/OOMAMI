@@ -35,26 +35,30 @@ class BinarySwitchRule(TreatmentModel):
     A tuple of measurement names can be combined with ``combine='all'`` or
     ``combine='any'``. Names refer to measurement nodes, so a reading can be
     reused by later rules without drawing a new assay result.
+    Omitting ``measurement`` uses the most recent reading on the current route.
     """
 
-    measurement: str | tuple[str, ...]
+    measurement: str | tuple[str, ...] | None = None
     positive: str = "positive"
     negative: str = "negative"
     combine: str = "all"
 
     def __post_init__(self):
-        if (not self.measurements or any(not isinstance(m, str) or not m for m in self.measurements)
+        if ((self.measurement is not None and not self.measurements)
+                or any(not isinstance(m, str) or not m for m in self.measurements)
                 or not self.positive or not self.negative):
             raise ValueError("Measurement and branch names must be nonempty.")
         if self.combine not in ("all", "any"):
             raise ValueError("combine must be 'all' or 'any'.")
         if self.positive == self.negative:
             raise ValueError("Positive and negative branch names must differ.")
-        if not isinstance(self.measurement, str):
+        if self.measurement is not None and not isinstance(self.measurement, str):
             object.__setattr__(self, "measurement", tuple(self.measurement))
 
     @property
     def measurements(self):
+        if self.measurement is None:
+            return ()
         return (self.measurement,) if isinstance(self.measurement, str) else tuple(self.measurement)
 
     @property
@@ -62,7 +66,10 @@ class BinarySwitchRule(TreatmentModel):
         return (self.positive, self.negative)
 
     def choose(self, history: Mapping[str, Hashable]) -> str:
-        results = [history[name] for name in self.measurements]
+        if self.measurement is None and not history:
+            raise ValueError("BinarySwitchRule requires a preceding measurement.")
+        names = self.measurements if self.measurement is not None else (tuple(history)[-1],)
+        results = [history[name] for name in names]
         if any(type(result) is not bool for result in results):
             raise ValueError("BinarySwitchRule requires binary measurements.")
         result = all(results) if self.combine == "all" else any(results)

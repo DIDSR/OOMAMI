@@ -201,3 +201,8 @@ Open `docs/_build/html/index.html` in a browser. See
 ## Status
 
 Draft. In preparation for RST submission.
+
+TODO:
+* More examples of multi-phase therapies where one state follows another (e.g., how to model therapy switching?).
+* Add visualization (e.g., outcome metric on ROC).
+* Submit a JOSS paper (March 2027).

@@ -1,25 +1,29 @@
-# Extending adaptmark
+# Extending OOMAMI
 
-The package uses `src/` so tests exercise the installed package. Modules hold reusable calculations; examples orchestrate runs and write outputs. Importing adaptmark does not simulate cohorts, create folders, fit data, change plotting defaults, or open figures.
+The package lives in `src/oomami`. Models define behavior, nodes connect them into a therapy schema, and the analysis engine evaluates the schema on a supplied population. Importing `oomami` does not run an analysis, create output folders, or show figures.
 
 | Module | Responsibility |
 | --- | --- |
-| `config.py` | Frozen `DesignConfig` settings |
-| `models.py` | Weibull models and median helpers |
-| `historical.py` | Load digitized KM data; anchored and median-pinned fits |
-| `survival.py` | KM estimation, median, smooth-curve RMST |
-| `scenarios.py` | Fixed subgroup decomposition and target reweighting |
-| `simulation.py` | Event sampling, censoring, synthetic cohorts |
-| `assay.py` | Predictive values, ROC utility, threshold choice |
-| `design.py` | Pure priority-notebook utility and variance functions |
-| `study.py` | Configurable `DesignStudy`, ROC bootstrap, coverage, enrichment |
-| `trial_design.py` | Original `TrialDesign` B/C/P calculations and threshold-selection simulations |
-| `digitization.py` | Guided screenshot tracing, exact step RMST, exports |
-| `plotting.py` | Axes-based plots; callers own saving and closing |
-| `workflows.py` | Example analyses that compose public functions |
+| `biomarker.py` | Joint latent strata, population weights, and finite measurement distributions |
+| `state.py` | Conditional survival segments: Weibull, tabulated, and stratum-specific models |
+| `treatment.py` | Rules selecting named branches from observed measurement history |
+| `schema.py` | Immutable nodes, schema validation, naming, and the binary-schema helper |
+| `analysis.py` | Finite-mixture survival and RMST evaluation, outcome summaries, and comparisons |
+| `plotting.py` | Matplotlib therapy schema diagrams |
+| `__init__.py` | Public API exports and package version |
 
-To add a feature, put its numerical functions in one module, pass data/settings explicitly, accept a NumPy generator or seed for randomness, and add a small example and a scientific-behavior test. Expose only stable entry points from `__init__.py`.
+## Extend the models
 
-Possible later modules are `policies.py`, `endpoints.py`, `validation.py`, `trial_success.py`, and `pomdp/`. They are not empty promises in the current API. A future POMDP layer can consume survival/utility functions while defining its own state, action, observation and transition interfaces.
+- Implement `StateModel.start`, `stop`, and `survival(t, stratum)` for a new conditional survival segment. Override `rmst` when an exact integral is available; the default uses numerical quadrature.
+- Implement `BiomarkerModel.probabilities(stratum, history)` for a new finite observation model. It returns observation probabilities and may condition on previous readings.
+- Implement `TreatmentModel.measurements`, `branches`, and `choose(history)` for a new decision rule. Rules use observed readings rather than latent truth.
 
-`DesignStudy` intentionally retains the priority notebook's inverse-sampling and RMST conventions. `simulation.py` and `survival.py` retain the presentation notebook conventions. Do not silently merge the two: reversing a grid versus sorting repeated survival values can alter seeded simulations. CheckMate step-function RMST also differs intentionally from integration of smooth modeled curves.
+Connect models with `StateNode`, `MeasurementNode`, and `TreatmentNode`. Every route starts at zero and its state intervals must be contiguous. Branches can have different depths, and acyclic shared subtrees are supported.
+
+Measurement names identify observed readings; marker names identify true-status columns in the population. Different measurement nodes may assess the same marker at different points on separate paths. To reuse a reading, reference its measurement name from another rule.
+
+## Maintain the public API
+
+Export public objects through `oomami.__all__` and document them under `docs/api/`. Keep numerical behavior independent of plotting and file output. Add examples and checks that verify the intended scientific or structural behavior.
+
+See [the build guide](building.rst) for documentation commands and [the schema guide](schema.md) for composition and time conventions.

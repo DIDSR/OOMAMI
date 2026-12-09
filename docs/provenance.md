@@ -1,31 +1,24 @@
-# Source and scientific limitations
+# Model inputs and scientific limitations
 
-All scientific inputs here come from the supplied files. No new clinical evidence or treatment recommendation has been added.
+OOMAMI evaluates caller-supplied therapy schemas and populations. The current API does not fit clinical data or infer treatment effects automatically.
 
-- `ADAPT_presentation_figures_mu_target_corrected.ipynb`: historical fitting, Weibull models, fixed subgroup decomposition, target-prevalence reweighting, simulation and ROC utility.
-- `ADAPT.ipynb`: B/C/P design approximations, plug-in variance, Monte Carlo checks, threshold-selection regret/optimism.
-- `ADAPT_priority_goals_simulation.ipynb`: `DesignConfig`, independent ROC validation, integrated Greenwood RMST variance, enrichment, coverage and utility functions.
-- `checkmate057_pdl1_digitization(1).ipynb`: exact embedded source image, axis calibrations, manual guides, monotone tracing and descriptive digitized summaries.
-- `km_PIK3CA_wildtype_steps.csv`: copied unchanged to package data.
+## Inputs
 
-The standalone `image(7).png` was not substituted for the digitization notebook's embedded image: the calibration must match the exact pixels.
+- `Population` specifies joint true biomarker statuses and their target-population weights.
+- `BinaryBiomarker` specifies sensitivity and specificity for a selected marker. Custom `BiomarkerModel` implementations can define finite observation distributions conditional on stratum and observed history.
+- `TreatmentModel` implementations specify how observed readings select treatment branches.
+- `StateModel` implementations specify conditional survival during each treatment interval. `StratifiedSurvival` supports different survival models for different latent strata.
 
-The bundled `notebooks/originals/` preserve the code and narrative of the four notebooks, with stored outputs cleared. Use `examples/reproduce_notebook.py` for the original figure sequences, GIF, and extended notebook analyses. The primary API and rewritten quickstart do not execute these notebooks.
+The Weibull medians, assay properties, and population weights in the README and quickstart notebook are synthetic modeling inputs. They are examples of the API rather than fitted clinical estimates.
 
-## Important distinctions
+Changing target-population weights leaves the supplied stratum-specific survival models unchanged. Include every unique marker used by a schema in its population definitions. Measurements of the same marker on separate paths use that marker's shared true-status column.
 
-Decomposition prevalence determines the four subgroup curves. Target prevalence changes weights only. Enrolled biomarker-positive fraction determines allocation/precision and is a third distinct parameter.
+## Interpretation and assumptions
 
-The priority notebook uses rounded fitted values (`shape_a=0.534`, `scale_a=33.963`). The presentation workflow refits the CSV at full precision. They are intentionally separate defaults; match all model inputs before comparing results.
+The engine enumerates latent strata and finite observation histories. It evaluates survival curves and restricted mean survival time (RMST) from these mixtures; it does not sample patient cohorts. Measurement errors and event times are independent conditional on stratum and history. Binary assay errors are independent between measurement nodes conditional on stratum; custom measurement models may condition on history to represent dependent errors.
 
-`DesignStudy` requires the interior outcome-optimal-threshold assumptions (positive d-prime and positive contrasts in both subgroups). Use `roc_gain` to compare boundary policies when those assumptions fail.
+Biomarker statuses are static. Measurements and rules are instantaneous. Survival segments use a common absolute-time scale, and intermediate intervals must be contiguous. Survival after switching requires supplied transition assumptions; baseline survival curves alone do not identify switching effects.
 
-`run_coverage_simulation` measures the probability that the lower 95% CI exceeds zero **among supported replicates**, not probability of approval or general trial success. It holds the threshold fixed. It does not jointly learn and validate an adaptive policy. Unsupported RMST replicates are reported; they are not filled by extrapolation.
+Outcome comparisons describe groups selected by biomarker rules. Whole-strategy comparisons require the same population and horizon. Neither comparison supplies clinical-effect uncertainty estimates. Censoring, evolving biological states, measurement delays, and prospective trial operating characteristics are outside the current implementation.
 
-The B/C/P formulas are notebook research approximations. B and C apply to the positive-benefit alternative; do not interpret squared negative effects as superiority power. C uses expected screening counts and the original switching-fraction adjustment. P assumes independent subgroup estimates and the indicated ROC uncertainty model. The internal-ROC approximation does not introduce covariance corrections. Retrospective digitized curves do not validate prospective trial operating characteristics.
-
-Screenshot traces are approximate group-level curves, not original patient data. Numbers at risk do not recover exact censoring/event times. PD-L1 group membership is not an individual treatment-benefit ground truth. The alternative regimen and subgroup medians in simulations remain assumptions, not observed trial findings.
-
-Changes made for packaging: imports have no execution side effects; contexts hold configuration; NumPy integration is version compatible; invalid config and toxicity-time bounds are rejected; nonpositive benefit returns infinite required superiority sample size. Positive-effect notebook parity is checked separately.
-
-No open-source license was selected on your behalf. Review rights for bundled screenshots/data and choose a license before publishing the repository.
+See [the analysis guide](analysis.rst) for outcome estimands and [the API reference](api/index.rst) for the implemented interfaces.

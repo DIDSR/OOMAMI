@@ -11,13 +11,14 @@ From the repository root, install the package:
 
    python -m pip install -e .
 
-One biomarker, two treatments
-------------------------------
+Example: a therapy with one biomarker and two treatments
+--------------------------------------------------------
 
-This example measures a binary biomarker, applies a treatment rule, and
-evaluates two outcome states. A positive reading selects A; a negative reading
+This example describes the simplest biomarker-driven therapy. A binary biomarker is measured, 
+a treatment rule dispatches the patient to a corresponding line of therapy, and
+and the outcomes of the two therapies are evaluated. A positive reading selects A; a negative reading
 selects E. Each treatment has a supplied survival model for each true marker
-status. All times are in months, with RMST evaluated through month 48.
+status. The outcomes are evaluated via RMST through month 48.
 
 The code below is included directly from the repository README.
 

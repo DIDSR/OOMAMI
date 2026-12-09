@@ -1,7 +1,6 @@
 # Composable treatment schemas
 
-The new package lives in `src/oomami`. The earlier notebook port remains in
-`src-adaptmark/adaptmark`. Start with `python tests/simple_adaptive_therapy.py`
+The package lives in `src/oomami`. Start with `python tests/simple_adaptive_therapy.py`
 for a short, standalone example assembling one assay, one binary rule, and two
 treatment outcomes, then comparing adaptive RMST with treat-all A and E.
 The three model interfaces follow the supplied design:

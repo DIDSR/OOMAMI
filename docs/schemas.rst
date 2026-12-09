@@ -1,10 +1,27 @@
 Therapy schemas
 ===============
 
+Models define behavior; nodes connect that behavior into a rooted acyclic graph.
+
+.. list-table:: The three modeling components
+   :header-rows: 1
+   :widths: 25 35 40
+
+   * - Component
+     - Connect it with
+     - Purpose
+   * - `StateModel`
+     - `StateNode`
+     - Conditional survival during a treatment interval.
+   * - `BiomarkerModel`
+     - `MeasurementNode`
+     - Probabilities of observed biomarker readings.
+   * - `TreatmentModel`
+     - `TreatmentNode`
+     - Select a branch from observed readings.
+
 Nodes connect models
 ----------------------
-
-Models define behavior; nodes connect that behavior into a rooted acyclic graph.
 
 .. list-table:: Schema nodes
    :header-rows: 1

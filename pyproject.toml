@@ -5,9 +5,14 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "oomami"
 version = "0.1.0"
-description = "Composable models of biomarker-informed treatment strategies"
+authors = [
+    { name = "Qian Cao", email = "Qian.Cao@fda.hhs.com" },
+    { name = "Anastasiia Sarmakeeva", email = "Anastasiia.Sarmakeeva@fda.hhs.gov" },
+]
+description = "modeling of biomarker-driven adaptive therapies"
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24", "scipy>=1.10", "matplotlib>=3.7"]
+license = { file = "LICENSE" }
 
 [project.optional-dependencies]
 docs = ["sphinx>=7.4,<10"]

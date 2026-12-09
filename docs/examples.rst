@@ -1,5 +1,5 @@
-Unbalanced therapy tree
-=======================
+A therapy with many biomarkers
+===========================================
 
 This example represents heterogeneous therapy paths. A positive first result
 leads to three measurements in total; a negative first result leads to two.

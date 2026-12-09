@@ -1,19 +1,28 @@
-# Verification — 2026-10-25
+# Verification - 2026-12-09
 
-Verified locally with Python 3.12. Built and installed both an editable package and a standalone wheel. Ran the 18-test suite against the installed wheel: all tests passed. The GitHub Actions matrix is provided but has not been run remotely.
+The current OOMAMI checks cover schema construction, analysis, naming, and plotting:
 
-The nine notebook-parity tests independently execute functions from the archived notebooks and compare historical fits, subgroup curves, prevalence-dependent ROC optima, seeded cohorts, priority RMST values, variance constants, bootstrap outputs, coverage summaries, B/C/P design estimates and pixel traces. Positive-effect numerical comparisons use relative tolerance 1e-12; the pixel-coordinate DataFrames match exactly.
+- `tests/test_schema.py`: finite-mixture RMST and survival, sequential intervals, survivor selection, shared outcomes, boundary probabilities, custom measurement models and rules, population reweighting, and validation.
+- `tests/test_node_names.py`: deterministic default names, explicit-name reservation, shared nodes, immutable reuse, marker selection, and population names.
+- `tests/test_plotting.py`: node shapes, labels, shared-node placement, incoming edges, and SVG export.
 
-Additional checks cover study isolation, invalid settings, unsupported RMST horizons, nonpositive superiority effects, perfect-assay allocation, toxicity-time bounds, a known KM integral, mixture identities and uniform-policy boundaries.
+Run these checks from the repository root:
 
-Completed end-to-end runs:
+```console
+python -m unittest discover -s tests -p test_schema.py
+python -m unittest discover -s tests -p test_node_names.py
+python -m unittest discover -s tests -p test_plotting.py
+```
 
-- Baseline package workflow: historical fit, survival and ROC figures, B/C/P CSV.
-- Priority package workflow with smoke settings.
-- CheckMate package workflow: all CSV, JSON, PNG and SVG exports. The exported digitized-curve CSV matches the original notebook's CSV exactly.
-- Every code cell in the new quickstart, executed as Python in order.
-- All four archived notebook workflows via `examples/reproduce_notebook.py`, including the full priority and original ADAPT simulation repetitions. GIF generation was skipped.
+Build the documentation and run its short executable examples:
 
-Inspected baseline ROC and CheckMate treatment-panel images. Original figure workflows preserve the original styling; new API exports may use different figure styling and summary column names.
+```console
+python -m sphinx -b html -W --keep-going docs docs/_build/html
+python -m sphinx -b doctest -W --keep-going docs docs/_build/doctest
+```
 
-Not verified: GIF rendering, a live Jupyter kernel session, minimum dependency versions, the remote CI matrix, scientific validation of the source model assumptions, or prospective trial operating characteristics. Numerical agreement with notebooks is a software regression check.
+The README contains runnable examples for a single binary decision and an unbalanced six-outcome tree. The Sphinx quickstart and example pages include their code directly. `notebooks/01_package_quickstart.ipynb` also demonstrates the current public API, population reweighting, outcome summaries, and plotting.
+
+Validation for this update: all 32 current package tests and 21 documentation doctest checks passed; the HTML build completed without warnings, and the updated quickstart notebook's code cells executed successfully.
+
+These are software checks of the specified model behavior. They do not establish scientific validation of the input assumptions. Minimum dependency versions, a live Jupyter kernel session, and remote CI execution were not checked in this update.

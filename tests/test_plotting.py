@@ -62,7 +62,7 @@ class SchemaPlotTests(unittest.TestCase):
     def test_shared_outcome_stays_right_of_both_parents(self):
         shared = StateNode(WeibullSurvival(1, 20), name="shared")
         other = StateNode(WeibullSurvival(1, 10), name="other")
-        later = MeasurementNode(BinaryBiomarker(.9, .7),
+        later = MeasurementNode(BinaryBiomarker(.9, .7, marker="marker_2"),
             TreatmentNode(BinarySwitchRule("second"), {
                 "positive": shared, "negative": other}, name="later-rule"), name="second")
         schema = TreatmentSchema(MeasurementNode(BinaryBiomarker(.8, .6),

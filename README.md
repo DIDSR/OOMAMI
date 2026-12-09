@@ -103,8 +103,15 @@ Save it with `ax.figure.savefig("adaptive_schema.svg", bbox_inches="tight")`.
 
 ## Example 2: many biomarkers and many treatments
 
-This adaptive therapy example branches at three successive binary
-biomarker decisions, giving eight treatment outcomes.
+This adaptive therapy example uses an unbalanced tree to model heterogeneous
+therapy paths. Patients with a positive first biomarker result proceed through
+three binary biomarker decisions, while those with a negative first result stop
+after two. The branches give four and two treatment outcomes, respectively,
+for six outcomes in total. `marker_1` routes patients to `marker_2` or
+`marker_3`, and `marker_2` routes patients to `marker_3` or `marker_4`.
+`measurement_3` and `measurement_5` both test `marker_3` at different points
+on separate paths. The population includes all 16 joint configurations of
+these four biomarkers with equal weights.
 
 Run from the repository root to regenerate the SVG shown below:
 
@@ -118,26 +125,37 @@ from oomami import (
 )
 
 tau = 48
-markers = tuple(f"marker_{i + 1}" for i in range(3))
+# Observed results on the route select the next biomarker.
+marker_by_path = {
+    (): "marker_1",
+    (True,): "marker_2",
+    (True, True): "marker_3",
+    (True, False): "marker_4",
+    (False,): "marker_3",
+}
+markers = tuple(dict.fromkeys(marker_by_path.values()))
 population = Population(tuple(
-    Stratum(1 / 8, dict(zip(markers, statuses)))
-    for statuses in product((True, False), repeat=3)
+    Stratum(1 / 2**len(markers), dict(zip(markers, statuses)))
+    for statuses in product((True, False), repeat=len(markers))
 ))
 
-def branch(depth=0, profile=()):
-    if depth == len(markers):
+def branch(profile=()):
+    if profile not in marker_by_path:
+        # Treatment benefit depends only on biomarkers measured on this route.
+        tested = [(marker_by_path[profile[:i]], value)
+                  for i, value in enumerate(profile)]
         return StateNode(StratifiedSurvival({
             s.name: WeibullSurvival.from_median(
-                10 + 6 * sum(s.biomarkers[m] == value for m, value in zip(markers, profile)),
+                10 + 6 * sum(s.biomarkers[m] == value for m, value in tested),
                 shape=0.7,
             )
             for s in population.strata
         }))
     return MeasurementNode(
-        BinaryBiomarker(0.85, 0.8, marker=markers[depth]),
+        BinaryBiomarker(0.85, 0.8, marker=marker_by_path[profile]),
         TreatmentNode(BinarySwitchRule(), {
-            "positive": branch(depth + 1, profile + (True,)),
-            "negative": branch(depth + 1, profile + (False,)),
+            "positive": branch(profile + (True,)),
+            "negative": branch(profile + (False,)),
         }),
     )
 
@@ -158,12 +176,27 @@ plt.show()
 Expected output:
 
 ```text
-Treatment outcomes: 8
-Schema RMST: 26.089 months
-Gain vs best uniform: +3.114 months
+Treatment outcomes: 6
+Schema RMST: 24.990 months
+Gain vs best uniform: +2.014 months
 ```
 
-![Three-level therapy schema with eight treatment outcomes](docs/platform-therapy-schema.svg)
+![Unbalanced therapy schema with four biomarkers, marker_3 measured at different points on separate paths, and six treatment outcomes](docs/platform-therapy-schema.svg)
+
+## Documentation
+
+The Sphinx documentation includes a quickstart, therapy schema and RMST guides,
+the examples above, and a reference for every public `oomami` API.
+
+Build it from the repository root:
+
+```console
+python -m pip install -r docs/requirements.txt
+python -m sphinx -b html -W --keep-going docs docs/_build/html
+```
+
+Open `docs/_build/html/index.html` in a browser. See
+[the documentation build guide](docs/building.rst) for more options.
 
 ## Status
 

@@ -30,7 +30,7 @@ overlapping or missing state intervals.
 
 Constructors take the model first and accept an optional, keyword-only `name=`.
 If omitted, each schema assigns readable names: `state_1`, `state_2`,
-`measurement_1`, `treatment_1`, etc. It reserves every explicit name before
+`measurement_1`, `rule_1`, etc. It reserves every explicit name before
 assigning defaults, including explicit names on nodes visited later. Duplicate
 explicit names are rejected. The same shared node receives one name.
 
@@ -57,10 +57,13 @@ earlier reading, name that measurement and pass its name to the rule.
 Marker and stratum names are optional as well. `BinaryBiomarker(0.8, 0.6)`
 takes sensitivity and specificity first and uses `marker_1`, matching
 `Population.binary(0.5)`. To select a different latent marker, pass the same
-`marker="HER2"` to the assay and `Population.binary`. Multiple assays may
-measure the same latent marker; their measurement nodes still have distinct
-names. The marker key identifies the underlying status column, so reusing that
-key intentionally means measuring the same biological variable.
+`marker="HER2"` to the assay and `Population.binary`. A measurement node's name identifies
+its observed reading; its model's `marker` selects the true status column in
+each population stratum. Distinct measurement nodes can test the same biomarker
+at different points on separate paths, as in the README's `measurement_3` and
+`measurement_5`, which both test `marker_3`. Include each unique marker key once
+in the joint population. To reuse an observed result, reference its measurement
+node from another rule.
 
 `Stratum(weight, biomarkers, name=None)` accepts an optional keyword-only name.
 `Population` assigns `stratum_1`, `stratum_2`, etc., reserving explicit names
@@ -147,7 +150,11 @@ model. `TabulatedSurvival` is not a Kaplan-Meier estimator.
 
 ## Assemble the illustrated tree
 
-`tests/test_schema.py` contains the complete runnable `build_example_schema()`:
+`tests/test_schema.py` contains the complete runnable `build_example_schema()`.
+Each of its five measurements (`assay0` through `assay4`) tests a distinct
+biomarker (`b0` through `b4`). The README's unbalanced example uses four
+biomarkers across five measurement nodes, with `marker_3` tested at different
+points on separate paths.
 
 ```text
 assay0 -> assay1 -> rule1 (both positive?)

@@ -52,7 +52,7 @@ class TreatmentSchema:
     intervals starting at zero on every route. An intermediate segment's stop
     is the time of the next decision. Outcome nodes must cover the analysis tau.
 
-    Omitted node names become state_1, measurement_1, treatment_1, etc., in
+    Omitted node names become state_1, measurement_1, rule_1, etc., in
     traversal order, skipping every explicit name anywhere in the graph.
     The schema owns named copies; input nodes are never renamed in place.
     """
@@ -87,7 +87,7 @@ class TreatmentSchema:
 
         collect(self.root, frozenset())
         counters = {StateNode: 0, MeasurementNode: 0, TreatmentNode: 0}
-        prefixes = {StateNode: "state", MeasurementNode: "measurement", TreatmentNode: "treatment"}
+        prefixes = {StateNode: "state", MeasurementNode: "measurement", TreatmentNode: "rule"}
         used = set(reserved)
         for node, name in originals.items():
             if name is None:

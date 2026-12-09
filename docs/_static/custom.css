@@ -1,0 +1,84 @@
+:root {
+  color-scheme: light;
+}
+
+body {
+  background: #fff;
+  line-height: 1.65;
+}
+
+div.body {
+  max-width: 880px;
+  padding: 24px 36px;
+}
+
+div.body h1,
+div.body h2,
+div.body h3 {
+  color: #174856;
+}
+
+a {
+  color: #096576;
+}
+
+div.sphinxsidebar {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+div.sphinxsidebar a {
+  color: #244853;
+}
+
+div.sphinxsidebar .logo {
+  max-width: 210px;
+}
+
+pre {
+  padding: 16px;
+  overflow-x: auto;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  border: 1px solid #d9e3e6;
+  border-radius: 5px;
+}
+
+table.docutils {
+  width: 100%;
+}
+
+table.docutils td,
+table.docutils th {
+  padding: 8px 12px;
+}
+
+dl.py > dt {
+  padding: 8px 12px;
+  background: #edf5f6;
+  border-left: 3px solid #28788a;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 875px) {
+  div.document {
+    width: auto;
+  }
+
+  div.body {
+    min-width: 0;
+    padding: 20px;
+  }
+
+  div.sphinxsidebar {
+    position: static;
+    width: auto;
+  }
+
+  div.sphinxsidebar h3,
+  div.sphinxsidebar h4,
+  div.sphinxsidebar p,
+  div.sphinxsidebar a {
+    color: inherit;
+  }
+}

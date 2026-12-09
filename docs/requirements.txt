@@ -1,0 +1,5 @@
+# Run from the repository root: python -m pip install -r docs/requirements.txt
+sphinx>=7.4,<10
+
+# Install OOMAMI and its runtime dependencies for API documentation imports.
+-e .

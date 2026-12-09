@@ -21,7 +21,7 @@ class NodeNamingTests(unittest.TestCase):
 
     def test_defaults_support_analysis_and_repeat_deterministically(self):
         schema = self.make_schema()
-        self.assertEqual(list(schema.nodes), ["measurement_1", "treatment_1", "state_1", "state_2"])
+        self.assertEqual(list(schema.nodes), ["measurement_1", "rule_1", "state_1", "state_2"])
         self.assertEqual(list(schema.nodes), list(self.make_schema().nodes))
         result = evaluate(schema, Population.binary(.5), 48)
         self.assertEqual(set(result.outcomes), {"state_1", "state_2"})
@@ -29,7 +29,7 @@ class NodeNamingTests(unittest.TestCase):
         self.assertGreater(result.compare_outcomes("state_1", "state_2").delta_rmst, 0)
 
     def test_reserve_explicit_names_before_allocating_any_defaults(self):
-        for prefix in ("state", "measurement", "treatment"):
+        for prefix in ("state", "measurement", "rule"):
             with self.subTest(prefix=prefix):
                 explicit = StateNode(WeibullSurvival(1, 10), name=f"{prefix}_1")
                 schema = self.make_schema(negative=explicit)

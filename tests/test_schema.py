@@ -164,12 +164,12 @@ class SchemaAnalysisTests(unittest.TestCase):
             def choose(self, history):
                 return "both" if history["test0"] and history["test1"] else "other"
 
-        tree = MeasurementNode(BinaryBiomarker(.8, .7),
-            MeasurementNode(BinaryBiomarker(.6, .9),
+        tree = MeasurementNode(BinaryBiomarker(.8, .7, marker="b0"),
+            MeasurementNode(BinaryBiomarker(.6, .9, marker="b1"),
                 TreatmentNode(BothPositive(), {
                     "both": StateNode(WeibullSurvival(1, 20), name="A"),
                     "other": StateNode(WeibullSurvival(1, 10), name="E")}, name="rule"), name="test1"), name="test0")
-        result = evaluate(TreatmentSchema(tree), Population.binary(.4), 24)
+        result = evaluate(TreatmentSchema(tree), example_population(), 24)
         self.assertAlmostEqual(result.outcomes["A"].route_probability, .4 * .8 * .6 + .6 * .3 * .1)
 
     def test_binary_rule_combines_and_reuses_readings(self):
@@ -178,26 +178,31 @@ class SchemaAnalysisTests(unittest.TestCase):
             a, e = StateNode(WeibullSurvival(1, 20), name="A"), StateNode(WeibullSurvival(1, 10), name="E")
             # A second rule reuses assay0 instead of measuring it again.
             later = TreatmentNode(BinarySwitchRule("test0"), {"positive": a, "negative": e}, name="later")
-            tree = MeasurementNode(BinaryBiomarker(.8, .7),
-                MeasurementNode(BinaryBiomarker(.6, .9),
+            tree = MeasurementNode(BinaryBiomarker(.8, .7, marker="b0"),
+                MeasurementNode(BinaryBiomarker(.6, .9, marker="b1"),
                     TreatmentNode(BinarySwitchRule(("test0", "test1"), combine=combine), {
                         "positive": later, "negative": e}, name="rule"), name="test1"), name="test0")
-            result = evaluate(TreatmentSchema(tree), Population.binary(.4), 24)
+            result = evaluate(TreatmentSchema(tree), example_population(), 24)
             # For 'any', the later rule additionally requires test0 positive.
             expected_a = expected if combine == "all" else .4 * .8 + .6 * .3
             self.assertAlmostEqual(result.outcomes["A"].route_probability, expected_a)
 
     def test_custom_assay_conditions_on_history(self):
-        class CopyPrevious(BiomarkerModel):
-            def probabilities(self, stratum, history):
-                return {history["test0"]: 1.0}
+        class CorrelatedAssay(BiomarkerModel):
+            marker = "b1"
 
-        tree = MeasurementNode(BinaryBiomarker(.8, .7),
-            MeasurementNode(CopyPrevious(),
+            def probabilities(self, stratum, history):
+                # Distinct biomarkers with perfectly correlated assay errors.
+                previous_error = history["test0"] != stratum.biomarkers["b0"]
+                reading = stratum.biomarkers[self.marker] != previous_error
+                return {reading: 1.0}
+
+        tree = MeasurementNode(BinaryBiomarker(.8, .7, marker="b0"),
+            MeasurementNode(CorrelatedAssay(),
                 TreatmentNode(BinarySwitchRule("test1"), {
                     "positive": StateNode(WeibullSurvival(1, 20), name="A"),
                     "negative": StateNode(WeibullSurvival(1, 10), name="E")}, name="rule"), name="test1"), name="test0")
-        result = evaluate(TreatmentSchema(tree), Population.binary(.4), 24)
+        result = evaluate(TreatmentSchema(tree), example_population(), 24)
         self.assertAlmostEqual(result.outcomes["A"].route_probability, .4 * .8 + .6 * .3)
 
 

@@ -10,13 +10,13 @@ OOMAMI is a Python toolkit for simulating and evaluating complex biomarker-drive
 
 ## Overview
 
-OOMAMI models adaptive therapy as three interacting components:
+OOMAMI models adaptive therapies as acyclic graphs composed from three types of components:
 
-- **BiomarkerModel**: Describes biomarker measurements, including measurement error.
-- **TreatmentModel**: Defines rules that select treatments based on observed biomarker readings.
-- **StateModel**: Describes survival during a treatment interval.
+- **Biomarker Measurements**: Models the performance (sensitivity and specificity) associated with each biomarker measurement.
+- **Treatment Rules**: Defines rules that select treatments based on observed biomarker readings.
+- **Patient State/Survival**: Describes patient survival and/or disease progression during a treatment interval.
 
-OOMAMI combines these components to model how biomarker accuracy and treatment rules influence therapy outcomes under different biological assumptions and clinical scenarios.
+OOMAMI combines these components to model how biomarker accuracy and treatment rules influence therapy outcomes under different biological assumptions and scenarios. This model may help with designing and evaluating novel biomarkers that drive therapies, performing uncertainty quantification, and predicting the overall effectiveness of an adaptive therapy.
 
 ## Install
 
@@ -27,15 +27,14 @@ python -m pip install .
 ```
 
 This installs OOMAMI and its NumPy, SciPy, and Matplotlib dependencies.
-For an editable development installation, use `python -m pip install -e .`.
 
 ## Example 1: one biomarker, two treatments
 
-With `oomami` installed, this runnable example measures one binary biomarker:
-a positive result keeps the patient on A; a negative result switches to E.
-Synthetic Weibull curves specify survival under each treatment for each true
-marker status. RMST is evaluated through 48 months in the same population for
-the adaptive strategy and both treat-all comparators.
+This example describes the simplest biomarker-driven adaptive therapy involving one biomarker, one treatment rule, and two lines of therapies.
+A binary biomarker is measured at the start of the therapy. 
+The treatment rule is specified such that a positive biomarker reading keeps the patient on therapy A, while a negative biomarker reading switches the patient to therapy E.
+Patient survival is modelled as Weibull distributions for each biomarker status.
+RMST is evaluated through 48 months in the same population for the adaptive strategy and both treat-all comparators.
 
 ```python
 from oomami import (
@@ -87,12 +86,9 @@ Treatment outcome RMST difference: +3.082 months
 See the [schema guide](docs/schema.md) for explicit
 measurement references and multiple decisions.
 
-An **outcome node** is a `StateNode` without a successor. Access these nodes
-through `adaptive_schema.outcomes` and their analysis summaries through
-`adaptive.outcomes`. Use `adaptive.compare_outcomes(...)` for RMST comparisons,
-or `adaptive.survival(times, outcome="state_1")` for an outcome-specific curve.
-
 ## Plot a schema
+
+It is often helpful to visualize the therapy schema when working with `oomami`. In this diagram: diamonds represent biomarker measurements, circles represent treatment rules, and rectangles represent survival states. Labeled arrows connect the branches from left to right.
 
 ```python
 from oomami import plot
@@ -102,11 +98,6 @@ ax = plot(adaptive_schema)
 plt.show()
 ```
 
-The diagram follows the design sketch: rectangles represent survival states,
-diamonds represent biomarker measurements, and circles represent treatment
-rules. Labeled arrows connect the branches from left to right. Shared nodes
-are drawn once, with all incoming arrows retained.
-
 `plot` returns a **Therapy Schema** diagram. Use `plot(adaptive_schema, ax=ax)` to embed
 the diagram in an existing figure, or `details=False` for node names alone.
 Save it with `ax.figure.savefig("adaptive_schema.svg", bbox_inches="tight")`.
@@ -115,10 +106,11 @@ Save it with `ax.figure.savefig("adaptive_schema.svg", bbox_inches="tight")`.
 
 ## Plot ROC curves with pragmatic effect
 
+OOMAMI also provides functions to evaluate the impact of biomarker performance on the overall therapy effectiveness. This is facilitated by two variants of ROC plots.
+
 `roc_surface` varies one binary biomarker measurement's sensitivity and
 specificity while keeping the population, survival models, and other nodes
-fixed. `plot_roc` colors ROC space by the resulting **whole-strategy RMST
-gain**. Red indicates gain and blue indicates loss relative to the reference.
+fixed. `plot_roc` colors ROC space with the effectiveness of the overall therapy relative to a reference therapy that is not biomarker-driven. Red indicates gain in effectiveness and blue indicates loss in effectiveness relative to the reference therapy.
 
 ```python
 from oomami import BinaryBiomarker, MeasurementNode, roc_surface, plot_roc
@@ -137,22 +129,20 @@ for name, node in adaptive_schema.nodes.items():
 
 ![Biomarker ROC with pragmatic effect](docs/biomarker-roc.png)
 
-The blue point marks the configured assay accuracy; the gold star marks the
-best sampled operating point on the ROC, and the dash-dot line marks zero gain.
+The blue point marks operating point of the biomarker/assay on the ROC curve; the gold star marks the optimal operating point on the ROC which generates the most effective therapy; and the dash-dot line marks an isocline with zero gain (where the adaptive therapy is as effective as conventional therapy).
 By default, the reference forces a positive reading at the selected node
 (treat-all-A in the single-decision example). Choose `comparator="negative"`,
 `comparator="best_uniform"`, or supply an `AnalysisResult` for a fixed comparison
 strategy evaluated on the same population and horizon. For later decisions,
 the gain includes earlier routing and survival and uses the baseline population.
 
-The default curve is an **assumed equal-variance binormal ROC** through the
+The default ROC curve is an **assumed equal-variance binormal ROC** through the
 configured operating point. A single sensitivity/specificity pair does not
 identify an empirical ROC. Supply measured points with `roc=(fpr, tpr)`;
 at boundary accuracies (0 or 1), supplied points are needed to draw a curve.
 See the [plotting API](docs/api/plotting.rst) for details.
 
-To see how changing this biomarker's accuracy improves or worsens the current
-strategy, use `plot_roc_change` with the same surface:
+To see how changing this biomarker's performance improves or worsens the adaptive therapy effectiveness compared to the current operating point, use `plot_roc_change` with the same surface:
 
 ```python
 from oomami import plot_roc_change
@@ -172,10 +162,10 @@ changes, and the effect is measured over the whole baseline population.
 
 ## Example 2: many biomarkers and many treatments
 
-This adaptive therapy example uses an unbalanced tree to model heterogeneous
-therapy paths. Patients with a positive first biomarker result proceed through
-three binary biomarker decisions, while those with a negative first result stop
-after two. The branches give four and two treatment outcomes, respectively,
+OOMAMI is designed to model arbitrary biomarker-driven adaptive therapies utilizing many biomarkers, treatment rules, and lines of therapy. 
+The example below is one such example. Patients with a positive first biomarker result proceed through
+three binary biomarker decisions, while those with a negative first biomarker result stop
+after two measurements. The branches give four and two treatment outcomes, respectively,
 for six outcomes in total. `marker_1` routes patients to `marker_2` or
 `marker_3`, and `marker_2` routes patients to `marker_3` or `marker_4`.
 `measurement_3` and `measurement_5` both test `marker_3` at different points
@@ -183,12 +173,6 @@ on separate paths. The population includes all 16 joint configurations, with
 biomarker-positive prevalences of 30%, 40%, 50%, and 60% for `marker_1` through
 `marker_4`, respectively. True biomarker statuses are assumed independent;
 each configuration's weight is the product of its status probabilities.
-
-The biomarkers have different hypothetical continuous score distributions.
-Ground-truth negatives have mean 0 and standard deviation 1; ground-truth
-positives have marker-specific means and standard deviations. Classifying scores
-above a threshold as positive gives both the ROC and its current operating point.
-Unequal positive and negative variances produce asymmetric ROC curves.
 
 Run from the repository root to regenerate the SVG shown below:
 
@@ -297,14 +281,7 @@ Gain vs best uniform: +1.529 months
 
 ### Different ROC shapes and accuracy levels
 
-All four AUCs lie between 0.80 and 0.95: `marker_1` is 0.90, `marker_2` is
-0.94, `marker_3` is 0.88, and `marker_4` is 0.82. Positive and negative score
-variances are equal only for `marker_1`. `marker_3` uses the same assay
-distribution at both of its measurement nodes.
-
-The following overlay shows all four curves and marks their current operating
-points with open circles. These are modeled score-threshold ROCs; they are
-supplied explicitly to `roc_surface` in the comparison below.
+The following overlay shows all four ROC curves.
 
 ```python
 fig, ax = plt.subplots(figsize=(7, 6), constrained_layout=True)
@@ -331,19 +308,10 @@ plt.show()
 
 ### Pragmatic effect change along each ROC
 
-Compare `marker_2` at `measurement_2` with `marker_4` at `measurement_4` by
-moving each assay's score threshold along its own ROC. Sensitivity and
-specificity change together; all other simulation inputs stay fixed.
-The selected biomarkers have prevalences of 40% and 60%. Prevalence changes
-the population outcome weights and zero-change contour slopes; each assay's
-score distributions still determine its ROC shape.
+The following ROC plots show the impact of biomarker performance of `marker_2` at `measurement_2` and `marker_4` at `measurement_4` on overall therapy effectiveness. In each plot, only the performance of the biomarker is varied and all other simulation inputs are fixed.
+The selected biomarkers have prevalences of 40% and 60%.
 
-The two panels show each ROC on its pragmatic-effect change surface, using
-the same `PuOr_r` color scale in months. Follow the ROC to see the change
-in whole-strategy pragmatic effect as the threshold moves.
-Current is zero, marked by a white circle; the gold star marks the best
-sampled threshold on that ROC. Increasing the false-positive rate corresponds
-to lowering the score threshold.
+In this example, the operating points in each of the biomarkers are already near-optimal. Varying the sensitivity-specificity trade-off by moving along the ROC will only serve to diminish the overall therapy effectiveness.
 
 Run this after the Example 2 code to regenerate the comparison:
 

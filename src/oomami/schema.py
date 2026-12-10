@@ -13,7 +13,7 @@ from .treatment import BinarySwitchRule, TreatmentModel
 
 @dataclass(frozen=True, eq=False)
 class StateNode:
-    """A survival segment; without ``next``, it is a treatment outcome node."""
+    """Represent a survival segment, ending in an outcome if ``next`` is omitted."""
 
     model: StateModel
     next: Node | None = None
@@ -46,15 +46,16 @@ Node = Union[StateNode, MeasurementNode, TreatmentNode]
 
 @dataclass(frozen=True)
 class TreatmentSchema:
-    """A rooted acyclic graph; ordinary trees and shared subtrees are supported.
+    """Represent an adaptive therapy as a rooted acyclic graph.
 
-    Measurements and rules take no time. State segments must cover contiguous
-    intervals starting at zero on every route. An intermediate segment's stop
-    is the time of the next decision. Outcome nodes must cover the analysis tau.
+    Branches can share nodes. Measurements and treatment decisions are assumed
+    to be instantaneous. State intervals must be contiguous and start at zero
+    on every path. Each intermediate segment ends at the next decision.
+    Outcome nodes must define survival through the analysis horizon ``tau``.
 
-    Omitted node names become state_1, measurement_1, rule_1, etc., in
-    traversal order, skipping every explicit name anywhere in the graph.
-    The schema owns named copies; input nodes are never renamed in place.
+    Unnamed nodes receive names such as state_1, measurement_1, and rule_1 in
+    traversal order, skipping names already assigned. The schema creates
+    named copies of the input nodes and leaves the originals unchanged.
     """
 
     root: Node
@@ -120,8 +121,8 @@ class TreatmentSchema:
     def name_of(self, node: Node) -> str:
         """Return an original or bound node's name within this schema.
 
-        Schemas own named copies. An unnamed input node keeps ``name=None``;
-        its generated name may differ when reused in a different schema.
+        The schema creates named copies of its input nodes. An unnamed input
+        node keeps ``name=None``. Its assigned name may differ between schemas.
         """
         return self._names[node]
 
@@ -189,14 +190,14 @@ class TreatmentSchema:
 
     @property
     def outcomes(self) -> Mapping[str, StateNode]:
-        """Treatment outcome nodes: state nodes without a successor."""
+        """Return the treatment outcome nodes, which are states without a successor."""
         return MappingProxyType({name: node for name, node in self.nodes.items()
                                  if isinstance(node, StateNode) and node.next is None})
 
 
 def binary_schema(positive: StateModel, negative: StateModel,
                   biomarker: BinaryBiomarker, *, name: str = "Therapy Schema") -> TreatmentSchema:
-    """One binary assay followed by positive -> A and negative -> E states."""
+    """Create a schema in which a positive assay selects A and a negative assay selects E."""
     return TreatmentSchema(
         MeasurementNode(biomarker,
                         TreatmentNode(BinarySwitchRule("assay"), {

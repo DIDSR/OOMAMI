@@ -14,11 +14,10 @@ From the repository root, install the package:
 Example: a therapy with one biomarker and two treatments
 --------------------------------------------------------
 
-This example describes the simplest biomarker-driven therapy. A binary biomarker is measured, 
-a treatment rule dispatches the patient to a corresponding line of therapy, and
-and the outcomes of the two therapies are evaluated. A positive reading selects A; a negative reading
-selects E. Each treatment has a supplied survival model for each true marker
-status. The outcomes are evaluated via RMST through month 48.
+This example uses one binary biomarker to choose between two treatments.
+The treatment rule channels a patient with a positive biomarker reading to treatment A, and channels a patient with a negative biomarker reading to treatment E. 
+Each treatment has a survival model for each true biomarker status. 
+The analysis below compares the adaptive strategy with giving everyone treatment A or treatment E, using restricted mean survival time (RMST) evaluated at 48 months.
 
 The code below is included directly from the repository README.
 
@@ -45,8 +44,9 @@ Run it from the repository root:
 Inspect the result
 ------------------
 
-``adaptive_schema.outcomes`` contains the terminal `StateNode` objects.
-``adaptive.outcomes`` contains their `OutcomeResult` summaries. For example:
+For more detailed results, users may consult ``adaptive_schema.outcomes``, which contains the terminal `StateNode` objects, and ``adaptive.outcomes``, which contains their `OutcomeResult` summaries. The following
+code displays the strategy RMST, an outcome's routing probability, survival
+probabilities, and the RMST difference between two outcome groups:
 
 .. code-block:: python
 
@@ -55,8 +55,8 @@ Inspect the result
    print(adaptive.survival([0, 12, 24, 48]))
    print(adaptive.compare_outcomes("state_1", "state_2").delta_rmst)
 
-`compare_strategies` compares policies evaluated in the same population and
-through the same horizon. ``compare_outcomes`` describes groups selected by
+`compare_strategies` compares treatment strategies evaluated in the same
+population over the same time horizon. ``compare_outcomes`` compares groups selected by
 the schema's biomarker rules. See :doc:`analysis` for the distinction and
 the interpretation of each reported quantity.
 
@@ -75,5 +75,6 @@ Draw the schema
 .. image:: adaptive-schema.svg
    :alt: One measurement, one rule, and two treatment outcome states.
 
-Continue with :doc:`schemas` to assemble larger graphs, or :doc:`examples` for
-the unbalanced therapy tree.
+Continue with :doc:`plotting` for ROC surfaces and changes in pragmatic effect,
+:doc:`schemas` to assemble larger graphs, or :doc:`examples` for the unbalanced
+therapy tree.

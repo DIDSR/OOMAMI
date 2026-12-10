@@ -28,7 +28,7 @@ def _times(t, start: float, stop: float):
 
 
 class StateModel(ABC):
-    """Extension point for a conditional survival segment [start, stop].
+    """Define conditional survival over the interval [start, stop].
 
     Subclasses supply ``start``, ``stop``, and ``survival``. ``stratum`` allows
     survival to depend on a latent subgroup, independently of assay results.
@@ -49,7 +49,7 @@ class StateModel(ABC):
         """Return P(T > t | T > start, stratum), equal to one at start."""
 
     def rmst(self, tau: float, stratum: str = "") -> float:
-        """Remaining RMST from this segment's start to absolute time tau."""
+        """Return remaining RMST from this segment's start to time tau."""
         _times(tau, self.start, self.stop)
         if tau == self.start:
             return 0.0
@@ -59,14 +59,15 @@ class StateModel(ABC):
 
 @dataclass(frozen=True)
 class WeibullSurvival(StateModel):
-    """Weibull segment with shape k and scale lambda.
+    """Model a survival segment with Weibull shape k and scale lambda.
 
     S(t | start) = exp(((start-origin)/scale)**shape
                        - ((t-origin)/scale)**shape).
 
     ``origin=0`` uses time since study entry. Set ``origin=start`` to reset
-    the Weibull clock when a new treatment begins. This is a modeling choice;
-    neither convention estimates a switching effect from baseline curves.
+    the Weibull clock when a new treatment begins. The choice specifies how
+    time is measured. Neither convention estimates the effect of switching
+    treatments from baseline survival curves alone.
     """
 
     shape: float
@@ -86,7 +87,7 @@ class WeibullSurvival(StateModel):
 
     @classmethod
     def from_median(cls, median: float, shape: float, **kwargs):
-        """Construct using the median measured from the Weibull clock origin."""
+        """Create a model from a median measured from the Weibull clock origin."""
         if not np.isfinite(median) or median <= 0:
             raise ValueError("median must be finite and positive.")
         if not np.isfinite(shape) or shape <= 0:
@@ -103,11 +104,11 @@ class WeibullSurvival(StateModel):
 
 @dataclass(frozen=True)
 class TabulatedSurvival(StateModel):
-    """Piecewise-linear survival from supplied curve values.
+    """Interpolate survival linearly between supplied curve values.
 
-    Input values are unconditional survival on an absolute-time grid beginning
-    at zero. Values are validated, never repaired by clipping or sorting.
-    Evaluation outside the supplied time support is prohibited.
+    Input values specify unconditional survival at times measured from study
+    entry, beginning at zero. Invalid values are rejected rather than clipped
+    or sorted. Evaluation outside the supplied time range is prohibited.
     """
 
     times: tuple[float, ...]
@@ -145,7 +146,11 @@ class TabulatedSurvival(StateModel):
     @classmethod
     def from_mixture(cls, aggregate: StateModel, positive: StateModel,
                      prevalence: float, times):
-        """Recover S_minus=(S_aggregate-mu*S_plus)/(1-mu) once at mu_d."""
+        """Derive negative-group survival from aggregate and positive-group curves.
+
+        At the supplied prevalence p, the derived curve is
+        S_negative = (S_aggregate - p * S_positive) / (1 - p).
+        """
         if not np.isfinite(prevalence) or not 0 < prevalence < 1:
             raise ValueError("Decomposition prevalence must lie strictly between zero and one.")
         if aggregate.start != 0 or positive.start != 0:
@@ -157,7 +162,7 @@ class TabulatedSurvival(StateModel):
 
 @dataclass(frozen=True)
 class StratifiedSurvival(StateModel):
-    """A state segment with a different survival model per latent stratum."""
+    """Assign a separate survival model to each latent stratum within a state."""
 
     models: Mapping[str, StateModel]
 

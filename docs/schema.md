@@ -113,10 +113,10 @@ adaptive = evaluate(adaptive_schema, population, tau=48)
 outcome_delta = adaptive.compare_outcomes("A", "E")
 print(outcome_delta.delta_rmst)  # A minus E
 
-# Policy effect: both policies are evaluated on the same entire population.
+# Treatment-rule effect: both treatment rules use the same entire population.
 all_a = evaluate(TreatmentSchema(StateNode(a, name="A"), name="all-A"), population, 48)
-policy_delta = compare_strategies(adaptive, all_a)
-print(policy_delta.delta_rmst)  # adaptive minus all-A
+treatment_delta = compare_strategies(adaptive, all_a)
+print(treatment_delta.delta_rmst)  # adaptive minus all-A
 ```
 
 These illustrative subgroup medians are modeling inputs. Each treatment can

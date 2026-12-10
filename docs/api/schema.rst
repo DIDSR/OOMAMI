@@ -11,7 +11,7 @@ StateNode
    :undoc-members:
 
 ``model`` is a `StateModel`. ``next`` optionally points to the next schema
-node. With no successor, this is a treatment outcome node.
+node. A state node without a successor is a treatment outcome node.
 
 MeasurementNode
 ---------------
@@ -43,12 +43,13 @@ TreatmentSchema
    :exclude-members: _names
 
 ``root`` can be any schema node. The default diagram and analysis name is
-``Therapy Schema``. ``nodes`` maps all node names to bound nodes; ``outcomes``
-contains terminal state nodes only. Both mappings are read-only.
+``Therapy Schema``. ``nodes`` maps node names to the schema's named copies of
+the nodes. ``outcomes`` contains only terminal state nodes. Both mappings
+are read-only.
 
 ``validate()`` checks graph structure, interval continuity, branch completeness,
-and measurement references. ``name_of(node)`` accepts an original or bound node
-belonging to this schema and raises ``KeyError`` for an unknown node.
+and measurement references. ``name_of(node)`` accepts either an original node
+or its named copy in the schema. It raises ``KeyError`` for an unknown node.
 
 binary_schema
 -------------
@@ -56,6 +57,6 @@ binary_schema
 .. autofunction:: binary_schema
 
 ``positive`` and ``negative`` are survival models, while ``biomarker`` is a
-`BinaryBiomarker`. The helper creates an ``assay`` measurement, a ``switch``
+`BinaryBiomarker`. The function creates an ``assay`` measurement, a ``switch``
 rule, and terminal states named ``A`` and ``E``. Supply ``name=`` to label the
 whole strategy.

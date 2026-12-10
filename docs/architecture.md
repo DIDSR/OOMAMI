@@ -9,7 +9,8 @@ The package lives in `src/oomami`. Models define behavior, nodes connect them in
 | `treatment.py` | Rules selecting named branches from observed measurement history |
 | `schema.py` | Immutable nodes, schema validation, naming, and the binary-schema helper |
 | `analysis.py` | Finite-mixture survival and RMST evaluation, outcome summaries, and comparisons |
-| `plotting.py` | Matplotlib therapy schema diagrams |
+| `roc.py` | Node-specific ROC surfaces, strategy RMST, and pragmatic-effect changes |
+| `plotting.py` | Matplotlib therapy schema diagrams and ROC plots |
 | `__init__.py` | Public API exports and package version |
 
 ## Extend the models
@@ -26,4 +27,4 @@ Measurement names identify observed readings; marker names identify true-status 
 
 Export public objects through `oomami.__all__` and document them under `docs/api/`. Keep numerical behavior independent of plotting and file output. Add examples and checks that verify the intended scientific or structural behavior.
 
-See [the build guide](building.rst) for documentation commands and [the schema guide](schema.md) for composition and time conventions.
+See [the schema guide](schema.md) for composition and time conventions and [the plotting guide](plotting.rst) for ROC surfaces and changes from current accuracy.

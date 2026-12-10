@@ -18,12 +18,12 @@ def _marker_name(marker: str | None) -> str:
 
 @dataclass(frozen=True)
 class Stratum:
-    """A joint latent biomarker configuration and its target-population weight.
+    """Define a joint configuration of true biomarker statuses and its population weight.
 
-    Enumerate joint configurations explicitly to represent correlated markers;
-    no independence assumption is imposed on their true statuses.
-    Names are optional and assigned by Population. A single bool is shorthand
-    for the default marker's true status.
+    Specify joint configurations to represent correlations between biomarkers.
+    True statuses need not be independent. Names are optional and assigned by
+    Population when omitted. A single Boolean value specifies the default
+    marker's true status.
     """
 
     weight: float
@@ -43,10 +43,11 @@ class Stratum:
 
 @dataclass(frozen=True)
 class Population:
-    """Weighted strata; unnamed entries receive stratum_1, stratum_2, etc.
+    """Define a population as a set of weighted strata.
 
-    Explicit names are reserved first. Named copies keep input definitions
-    unchanged and allow independent reuse across populations.
+    Unnamed strata receive names such as stratum_1 and stratum_2, skipping
+    names already assigned. The population creates named copies of the input
+    strata, so the original objects can be reused in other populations.
     """
 
     strata: tuple[Stratum, ...]
@@ -84,10 +85,11 @@ class Population:
 
     @classmethod
     def binary(cls, prevalence: float, marker: str | None = None):
-        """Two status groups for the default marker, or a supplied ``marker=``.
+        """Create positive and negative strata for a single biomarker.
 
-        The default matches BinaryBiomarker. Changing prevalence does not
-        redefine supplied subgroup survival curves.
+        The default marker name matches BinaryBiomarker. Supply ``marker=``
+        to choose another marker. Changing prevalence leaves the supplied
+        subgroup survival curves unchanged.
         """
         marker = _marker_name(marker)
         return cls((Stratum(prevalence, {marker: True}, name="positive"),
@@ -95,7 +97,7 @@ class Population:
 
 
 class BiomarkerModel(ABC):
-    """Extension point for finite measurement distributions.
+    """Define a measurement model with a finite set of possible observations.
 
     History contains previously observed values keyed by measurement-node name.
     Custom models can condition on history to represent dependent assay errors.
@@ -109,15 +111,15 @@ class BiomarkerModel(ABC):
 
 @dataclass(frozen=True)
 class BinaryBiomarker(BiomarkerModel):
-    """Binary assay with sensitivity and specificity relative to a latent marker.
+    """Model a binary assay with specified sensitivity and specificity.
 
-    Distinct measurement nodes are independent conditional on the latent
-    stratum. To reuse one reading, refer to its node name in subsequent rules;
-    a second measurement node deliberately represents a new assay draw.
+    Errors at different measurement nodes are independent conditional on the
+    latent stratum. To reuse a reading, refer to its node name in later rules.
+    A second measurement node represents a new assay result.
 
     Omit ``marker`` to use marker_1, matching ``Population.binary``. Several
-    assays may measure that same latent marker; measurement-node names remain
-    distinct. Supply ``marker=`` to select another latent status column.
+    assays may measure the same latent marker, with each reading stored under
+    its measurement node's name. Supply ``marker=`` to select another biomarker.
     """
 
     sensitivity: float

@@ -32,8 +32,8 @@ class TreatmentModel(ABC):
 class BinarySwitchRule(TreatmentModel):
     """Choose between two branches from one or more binary readings.
 
-    A tuple of measurement names can be combined with ``combine='all'`` or
-    ``combine='any'``. Names refer to measurement nodes, so a reading can be
+    Supply a tuple of measurement names to combine their readings with
+    ``combine='all'`` or ``combine='any'``. Names refer to measurement nodes, so a reading can be
     reused by later rules without drawing a new assay result.
     Omitting ``measurement`` uses the most recent reading on the current route.
     """

@@ -3,12 +3,16 @@ OOMAMI documentation
 
 **Outcome-Oriented Modeling of Adaptive, Marker-Informed therapy**
 
-OOMAMI generates therapy schemas for adaptive biomarker-driven therapies.
-It models such therapies as biomarker measurements, treatment rules, and survival states.
-This model may be used for biomarker validation (e.g., to derive acceptance criteria), uncertainty quantification, and evaluating the pragmatic effect of complex therapies.
+OOMAMI is a tool for evaluation of biomarker-driven adaptive therapy.
+It models such therapies as compositions of three key components: survival models, biomarker measurements, and treatment rules.
+These models can support biomarker validation, including the
+derivation of biomarker acceptance criteria, uncertainty quantification, and evaluation
+of the pragmatic effect in complex therapies.
 
-Start with :doc:`quickstart`, explore the :doc:`examples`, or look up a class
+Start with :doc:`quickstart`, explore :doc:`examples`, or look up a class
 or function in the :doc:`api/index`.
+See :doc:`plotting` for ROC surfaces comparing strategies and changes from
+the current biomarker operating point.
 
 .. toctree::
    :maxdepth: 2
@@ -17,23 +21,22 @@ or function in the :doc:`api/index`.
    quickstart
    schemas
    analysis
+   plotting
    examples
 
 .. toctree::
    :maxdepth: 2
-   :caption: Reference and development
+   :caption: API reference
 
    api/index
-   building
 
 Scope
 -----
 
-This documentation covers the implemented ``oomami`` package in ``src/oomami``
-and its public imports.
+This documentation describes the public API of the ``oomami`` package.
 
-See
-:ref:`modeling-assumptions` for the supported biological and time conventions.
+See :ref:`modeling-assumptions` for the biological assumptions and time
+conventions used in the models.
 
 * :ref:`genindex`
 * :ref:`modindex`

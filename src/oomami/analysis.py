@@ -33,20 +33,20 @@ class RMSTComparison:
 
 @dataclass(frozen=True)
 class OutcomeResult:
-    """Analysis summary for one treatment outcome node.
+    """Summarize the analysis for one treatment outcome node.
 
-    ``route_probability`` is the baseline mass of potential assay histories
-    ending here, ignoring death. ``reach_probability`` includes survival to
-    this outcome's start. Neither is a treatment randomization probability.
+    ``route_probability`` is the probability of potential routing to this
+    outcome, ignoring death. ``reach_probability`` is the probability of
+    reaching the outcome alive. Neither is a treatment randomization probability.
 
-    ``path_rmst`` integrates the full baseline-to-tau trajectory conditional
-    on potential routing here. ``remaining_rmst`` integrates start-to-tau
-    survival among patients who actually reach this state alive. Undefined
-    conditional quantities for zero-mass outcomes are NaN.
+    ``path_rmst`` integrates survival from study entry to tau, conditional on
+    potential routing to this outcome. ``remaining_rmst`` integrates survival
+    from outcome entry to tau among patients who reach the state alive.
+    Conditional quantities are NaN when their conditioning probability is zero.
 
-    ``rmst_contribution`` allocates baseline path RMST to this outcome; these
-    contributions sum to the whole strategy RMST, including earlier segments.
-    Outcome contrasts are descriptive, since routing changes subgroup composition.
+    ``rmst_contribution`` is this outcome's contribution to the strategy RMST,
+    including earlier segments. Contributions sum to the strategy RMST.
+    Outcome comparisons are descriptive because routing changes group composition.
     """
 
     name: str
@@ -83,10 +83,11 @@ class AnalysisResult:
     _routes: tuple[_Route, ...] = field(repr=False)
 
     def survival(self, times, *, outcome: str | None = None):
-        """Strategy survival, or baseline path survival conditional on an outcome.
+        """Return strategy survival or survival conditional on potential routing.
 
-        Outcome curves use potential routing, not survival conditioning at entry.
-        For entry-conditioned outcomes use ``outcomes[name].remaining_rmst``.
+        Outcome curves begin at study entry and are conditional on potential
+        routing to that outcome. For RMST among patients who reach the outcome
+        alive, use ``outcomes[name].remaining_rmst``.
         """
         times = np.asarray(times, dtype=float)
         if np.any(~np.isfinite(times)) or np.any(times < 0) or np.any(times > self.tau):
@@ -100,11 +101,12 @@ class AnalysisResult:
         return sum((r.weight * r.survival(times) for r in routes), np.zeros_like(times)) / mass
 
     def compare_outcomes(self, left: str, right: str, *, metric: str = "path_rmst") -> RMSTComparison:
-        """Return left minus right; choose path_rmst or remaining_rmst.
+        """Return the left outcome's RMST minus the right outcome's RMST.
 
-        The default uses a common baseline and horizon. Remaining-RMST contrasts
-        may have different lower integration limits if outcome start times differ.
-        These selected-group contrasts do not estimate a causal treatment effect.
+        Choose ``path_rmst`` or ``remaining_rmst``. The default uses a common
+        baseline and horizon. Comparisons of remaining RMST may use different
+        integration start times if outcome entry times differ. These comparisons
+        describe selected groups and do not estimate a causal treatment effect.
         """
         if metric not in ("path_rmst", "remaining_rmst"):
             raise ValueError("metric must be 'path_rmst' or 'remaining_rmst'.")
@@ -122,11 +124,12 @@ class AnalysisResult:
 
 
 def evaluate(schema: TreatmentSchema, population: Population, tau: float) -> AnalysisResult:
-    """Evaluate a schema at a common finite absolute-time horizon.
+    """Evaluate a schema through a finite time horizon measured from study entry.
 
-    All outcome segments must have begun by tau and support tau, including
-    zero-probability outcomes. This catches incomplete schema specifications even
-    at perfect-assay boundaries. No unsupported curve extrapolation is used.
+    All outcome segments must begin at or before tau and define survival through
+    tau, even if their routing probability is zero. This requirement detects
+    incomplete schemas even when an assay has perfect sensitivity or
+    specificity. Survival curves are not extrapolated beyond their defined range.
     """
     schema.validate()
     if not isfinite(tau) or tau < 0:
@@ -209,7 +212,7 @@ def evaluate(schema: TreatmentSchema, population: Population, tau: float) -> Ana
 
 
 def compare_strategies(left: AnalysisResult, right: AnalysisResult) -> RMSTComparison:
-    """Compare complete policies on the same population and time horizon.
+    """Compare complete treatment rules on the same population and time horizon.
 
     Use this to compare complete treatment strategies on one population. Outcome
     differences alone generally compare differently selected patient groups.

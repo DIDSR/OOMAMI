@@ -1,0 +1,5 @@
+# Run from the repository root: python -m pip install -r docs/requirements-pdf.txt
+-r requirements.txt
+
+# Convert the SVG diagrams to vector PDFs; requires Inkscape on PATH.
+sphinxcontrib-svg2pdfconverter>=1.3,<3
